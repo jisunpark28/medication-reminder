@@ -71,6 +71,10 @@ Never asks for notification permission, battery guidance, or caregiver sharing.
 - For today's interval doses, any change recomputes later doses and reminders.
 - Past dates: only Taken or Skipped (Taken defaults to the scheduled time); no Clear record and no recompute.
 
+**Design Tool:** Visual Paradigm - [Medication Reminder.vpp](./diagrams/Medication%20Reminder.vpp)
+
+![Activity Diagram v1.0](./diagrams/Activity%20Diagram-v1.0.png)
+
 ### 5.4 Medications
 
 - Required: name and a schedule.

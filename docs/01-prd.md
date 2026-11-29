@@ -2,7 +2,7 @@
 
 **Project:** medication-reminder  
 **Target Platform:** Android (Google Play)  
-**Architecture Strategy:** Local-First MVP (v1.0) → Optional Cloud & Caregiver Sync (v1.1)  
+**Architecture Strategy:** Local-First MVP (v1.0) → Caregiver Sync (v1.1)  
 **Status:** Completed (Phase 1 - Stage 1)
 
 > **Disclaimer:** Not a medical device. Intended strictly as a personal medication reminder aid and does not provide medical advice, diagnosis, or treatment recommendations.
@@ -50,6 +50,10 @@
 ---
 
 ## 4. User Stories & Acceptance Criteria
+
+**Design Tool:** Visual Paradigm - [Medication Reminder.vpp](./diagrams/Medication%20Reminder.vpp)
+
+![Use Case Diagram v1.0](./diagrams/Use%20Case%20Diagram-v1.0.png)
 
 ### US-01: Zero-Friction Onboarding (v1.0)
 

@@ -54,6 +54,10 @@ Full DDL (tables, indexes, seed, and v_active_schedules view): **[schema-v1.sql]
 - **Dose identity:** Interval doses are keyed by dose_index, not time, because computed times can move.
 - **Active view:** Today, DoseReconciler, and resyncAll() all read v_active_schedules.
 
+**Design Tool:** Visual Paradigm - [Medication Reminder.vpp](./diagrams/Medication%20Reminder.vpp)
+
+![Class Diagram v1.1](./diagrams/Class%20Diagram-v1.1.png)
+
 ---
 
 ## 4. v1.0 → v1.1 Cloud Firestore Mapping & Security Design
