@@ -84,3 +84,7 @@ JSON cannot contain comments, so these notes live here.
 - android.package: permanent store ID.
 - expo-notifications plugin and permissions.
 - android.allowBackup false, to keep health data out of cloud backup.
+
+## Step 2 - Concurrent init (in my own words)
+
+When the app starts, several parts of it can ask for the database at the same time. So I didn't want the database to open more than once, or the setup to run twice. To prevent that, I saved the setup work itself in a variable called `dbPromise`. Only the first request actually runs it. Any requests that come in after that just wait for the same work to finish. And if it fails, I clear the variable, so the next call can try again. I can use the same approach for other things that only need to happen once, like refreshing a login token or loading a config file.
