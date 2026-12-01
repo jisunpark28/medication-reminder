@@ -1,0 +1,86 @@
+# Phase 2 SQLite Setup - Code Notes
+
+**Branch:** feat/phase2-sqlite-setup
+
+JSON cannot hold comments, so notes for database.js, schemaSql.js, and app.json live here.
+
+## database.js
+
+**Imports and constants**
+- Opens the local SQLite file and applies schema migrations.
+- The DB file lives in the app's private storage (local-first, no server).
+- Bump TARGET_SCHEMA_VERSION when adding a new migration.
+
+**dbInstance and getDatabase**
+- Singleton: reuse one connection for the whole app.
+- Not safe for concurrent first calls yet (fix in step 2).
+
+**openDatabaseAsync and PRAGMA foreign_keys = ON**
+- SQLite disables foreign-key checks by default; must enable them on each connection.
+
+**PRAGMA user_version**
+- Integer stored in the DB file (0 = brand-new DB).
+- ?. and ?? default a missing value to 0.
+
+**Migration block**
+- Moves the schema from v0 to v1 inside one transaction (all or nothing).
+- SQLite DDL is transactional, unlike Oracle auto-commit DDL.
+- execAsync takes no bound parameters; never pass user input (use runAsync with params).
+- Rethrow the error so the caller knows DB init failed.
+
+**Cache and closeDatabase**
+- Set dbInstance only after a successful migration.
+- closeDatabase closes the connection and clears the cache (tests or reset).
+
+## schemaSql.js
+
+- Runtime copy of docs/schema-v1.sql; keep both in sync.
+- Template literal holds the multi-line SQL.
+
+**medications**
+- UUID text primary key (safe for future cloud sync).
+- SQLite has no BOOLEAN or DATE: use 0/1 and ISO 8601 text.
+- Soft delete via deleted_at instead of DELETE.
+- Table CHECK: fixed type requires interval columns to be NULL; interval type requires both, with ranges 2-12 doses and 60-720 minutes.
+
+**medication_schedules**
+- ON DELETE RESTRICT: cannot hard-delete a medication that still has schedules.
+- effective_from: slots before this instant are never marked Missed.
+- Partial unique index: no duplicate times among non-deleted rows.
+- Plain index speeds active-schedule lookup.
+
+**dose_logs**
+- ON DELETE SET NULL keeps logs if a schedule is hard-deleted.
+- Snapshots keep history accurate after a medication is renamed (intentional denormalization).
+- tz is stored per log so dates stay correct across time zones and DST.
+- dose_index is used for interval doses and is NULL for fixed doses.
+- CHECK: taken if and only if taken_at is not NULL.
+- One log per slot: fixed doses are keyed by time, interval doses by dose_index.
+- Date index supports Today and History queries.
+
+**app_settings**
+- Singleton row (id must be local).
+- INSERT OR IGNORE is an idempotent seed.
+- strftime supplies the current UTC ISO time.
+
+**v_active_schedules**
+- View of active, non-deleted schedules joined with their medication.
+- Single source for Today and resyncAll().
+
+## app.json
+
+JSON cannot contain comments, so these notes live here.
+
+- name: display name on the home screen.
+- slug: Expo project ID (URL-safe; do not change).
+- version: user-facing SemVer.
+- orientation is portrait; userInterfaceStyle is light only.
+- ios.supportsTablet has no effect on Android.
+- adaptiveIcon: layered Android icon (foreground, background, and monochrome for themed icons).
+- web.favicon: icon for the web build.
+- plugins: config plugins edit native Android config at build time (expo-sqlite).
+
+**Add before feat/phase2-notifications**
+- android.package: permanent store ID.
+- expo-notifications plugin and permissions.
+- android.allowBackup false, to keep health data out of cloud backup.
