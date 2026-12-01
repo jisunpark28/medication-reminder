@@ -2,6 +2,13 @@
   "name": "medication-reminder",
   "version": "1.0.0",
   "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "test": "jest"
+  },
   "dependencies": {
     "expo": "~58.1.0",
     "expo-sqlite": "~58.0.18",
@@ -9,11 +16,13 @@
     "react": "19.3.0",
     "react-native": "0.88.1"
   },
-  "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web"
+  "devDependencies": {
+    "better-sqlite3": "^13.2.0",
+    "jest": "~30.5.2",
+    "jest-expo": "~58.0.16"
   },
-  "private": true
+  "private": true,
+  "jest": {
+    "preset": "jest-expo"
+  }
 }
