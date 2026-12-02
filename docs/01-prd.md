@@ -40,6 +40,7 @@
 - **Optional Sign-In & Cloud Sync:** Firebase Auth login to back up and sync local SQLite records (using `UUID`, `updated_at`, and `tz`) to Cloud Firestore.
 - **Consent-Based Caregiver Sharing:** Generate/revoke single-use, time-limited invite codes (via Cloud Functions) granting read-only access to linked caregivers.
 - **In-App Account Deletion:** Full removal of user account and cloud records compliant with Google Play policies (verify current in-app + web deletion-request requirements in Phase 4).
+- **Unscheduled Medications (Not scheduled):** Save a medication with label details only (name, dosage) and add a schedule later, e.g. a cold medicine kept at home. Requires schema, use case, Today screen, and test plan updates.
 
 ### Out of Scope (Non-Goals)
 
