@@ -40,12 +40,15 @@
 - **Optional Sign-In & Cloud Sync:** Firebase Auth login to back up and sync local SQLite records (using `UUID`, `updated_at`, and `tz`) to Cloud Firestore.
 - **Consent-Based Caregiver Sharing:** Generate/revoke single-use, time-limited invite codes (via Cloud Functions) granting read-only access to linked caregivers.
 - **In-App Account Deletion:** Full removal of user account and cloud records compliant with Google Play policies (verify current in-app + web deletion-request requirements in Phase 4).
+- **Unscheduled Medications:** Save a medication with label details only (name, dosage) and add a schedule later, e.g. a cold medicine kept at home. Requires schema, use case, Today screen, and test plan updates.
+- **Time Zone Change Prompt:** When the device time zone differs from the last saved one (e.g. after travel), ask the user on app open to keep reminders in local time or review their schedules; nothing is changed automatically. Requires a saved last time zone, a reconcile rule for the travel day, and a prompt screen.
 
 ### Out of Scope (Non-Goals)
 
 - Drug interaction checks, dosage or dosing-interval recommendations, or clinical alerts.
 - Caregiver editing/writing of patient medication schedules or dose logs.
 - iOS release, wearable companion app, or CSV export in v1.0.
+- Automatic schedule adjustment across time zones in v1.0; v1.0 assumes the user stays in one device time zone.
 
 ---
 

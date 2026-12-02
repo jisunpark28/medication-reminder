@@ -4,7 +4,7 @@ const DB_NAME = "medication_reminder.db";
 const TARGET_SCHEMA_VERSION = 1;
 
 // Singleton: reuse one connection for the whole app.
-let dbInstance = null;
+let dbPromise = null;
 // Shared promise: concurrent first calls all await the same init.
 export function getDatabase() {
   if (!dbPromise) {

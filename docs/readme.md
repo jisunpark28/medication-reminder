@@ -1,0 +1,53 @@
+## Roadmap & Deliverables
+
+### Phase 1: Design & Architecture
+
+- `docs/01-prd.md` - Product requirements, MVP scope, and core user rules _(Completed)_
+- `docs/02-ux-ui-wireframes.md` - Screen flows, state rules, and Figma wireframes _(Completed)_
+- `docs/03-architecture-erd.md` - Local-first SQLite schema (ERD) and app architecture _(Completed)_
+- `docs/04-api-sequence-diagrams.md` - Notification, check-in, and sync sequence flows _(Completed)_
+- `docs/images/architecture_v1.1.png` - System architecture diagram _(Completed)_
+- `assets/` - 3D clay mascots, icons, and UI graphics _(Completed)_
+
+### Phase 2: Local-First MVP Build
+
+Built bottom-up: each layer is tested before the next one depends on it.
+
+**`feat/phase2-sqlite-setup`** _(Merged)_
+
+- `package.json` & `app.json` - Dependencies, Jest setup, and Expo configuration _(Completed)_
+- `src/db/` - SQLite schema v1, migration, and safe init (the base layer) _(Completed)_
+- `docs/05-test-plan.md` - Schema test cases TC-01 to TC-15 _(Completed)_
+
+**`feat/phase2-med-schedule`** _(In Progress)_
+
+- `src/domain/time.js` - Pure time helpers and interval slots with the 23:59 cutoff; no DB needed _(Completed)_
+- `src/domain/zonedTime.js` - IANA time zone helpers for local dates, times, and DST _(Completed)_
+- `src/domain/reconcile.js` - Pure slot builder and findMissingSlots; no DB needed _(Completed)_
+- `src/db/adapters.js` - Shared async DB adapter for the app (expo-sqlite) and Jest (better-sqlite3) _(Completed)_
+- `src/repositories/` - SQL-only data access for medications, schedules, dose logs, and settings _(Completed)_
+- `src/services/medicationService.js` - Medication and schedule CRUD in one transaction, with schedule rules _(Completed)_
+- `src/services/doseReconciler.js` - Marks past unlogged dose slots as missed, using time helpers and repositories _(Completed)_
+
+**`feat/phase2-notifications`** _(Planned)_
+
+- `app.json` - Notification channels and Android permissions _(Planned)_
+- `src/services/scheduleService.js` - Schedules reminders and re-syncs all alarms _(Planned)_
+
+**`feat/phase2-checkin-history`** _(Planned)_
+
+- `app/` - Today check-in with Undo, next interval alarm, and History screens _(Planned)_
+- `PRIVACY_POLICY.md` - Local-only data handling draft _(Planned)_
+
+### Phase 3: Android MVP Launch (v1.0)
+
+- `eas.json` - EAS build and release profiles
+- `PRIVACY_POLICY.md` - Finalized privacy policy for distribution
+- `CHANGELOG.md` - v1.0 release notes
+
+### Phase 4: Cloud & Caregiver Sync (v1.1)
+
+- `.env.example` - Environment variable template
+- `firestore.rules` - Cloud access and caregiver sharing rules
+- `functions/` - Backend/cloud sync handlers
+- `CHANGELOG.md` - v1.1 update notes

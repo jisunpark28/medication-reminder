@@ -117,3 +117,113 @@ Jest runs test files that state the expected result, so I can catch broken code 
 ## Step 4 - Schema tests
 
 - `:memory:` creates a temporary database in RAM that disappears when the connection closes. Each test gets a fresh, fast database with no files left behind.
+
+## med-schedule Step 2 - DB adapter
+
+**Branch:** feat/phase2-med-schedule
+
+**Polymorphism without classes**
+
+`adapters.js` works like C++ polymorphism. In C++, I would write an abstract class `DbAdapter` with four pure virtual functions (`run`, `get`, `all`, `transaction`), and two child classes, `ExpoAdapter` and `TestAdapter`, would each implement them. JavaScript has no abstract classes or pure virtual functions, so instead I use plain objects that have methods with the same names. The repositories only call those four methods, so the same code runs on expo-sqlite in the app and on better-sqlite3 in Jest.
+
+**Factory function (instead of a constructor)**
+
+- `createExpoAdapter(expoDb)` and `createSqliteTestAdapter(betterDb)` build and return an object with the four methods.
+- They play the role of a C++ constructor: each call creates a new adapter object.
+
+**Closure**
+
+- The returned methods still remember `expoDb` (or `betterDb`) after the factory function has finished.
+- This works like a private member variable in a C++ object: only the methods can reach it.
+- In the test adapter, `depth` is also kept in the closure to track nested transactions.
+
+## med-schedule Step 3 - Medication service
+
+**Branch:** feat/phase2-med-schedule
+
+**Proving the rollback with a test**
+
+- The service rejects duplicate times before the database sees them, so a normal duplicate never reaches the unique index.
+- To force a real database error, the test wraps the schedules repository so the 2nd `create` reuses the 1st time. The unique index `uq_sched_active` then fails after the medication row was inserted.
+- After the error, both `medications` and `medication_schedules` have 0 rows, so the whole transaction rolled back.
+- Check of the test itself: with the transaction removed, 4 service tests failed. The tests really catch a missing transaction.
+
+**COMMIT is final**
+
+- Before COMMIT, ROLLBACK undoes every change in the transaction.
+- After COMMIT, a normal ROLLBACK can no longer undo it. Old values can only be recovered if they were saved somewhere else, for example an audit table filled by a trigger (DBS311).
+- This app has no audit tables. Soft delete (`deleted_at`) and new schedule rows with `effective_from` keep old rows readable instead.
+
+**Where rules live**
+
+- Repositories run SQL only. The service holds the rules: input checks, one active schedule row for interval medications, and a final row count check before COMMIT.
+- Repositories do not enforce the one-row rule (TC-45), so the service is the last guard.
+
+**Dependency injection**
+
+- `clock` and `newId` are passed in, not created inside the service.
+- Tests pass a fixed time and fake repositories. In C++, this is like passing a function pointer instead of calling `time()` directly.
+
+**Two JavaScript traps**
+
+- `await` inside `forEach` does not wait, so the service uses `for...of`.
+- The string `"false"` is truthy, so `setMedicationActive` accepts only a real boolean (`typeof isActive === "boolean"`).
+
+**Decision: interval rule changes start a new anchor row**
+
+- If `doses_per_day` or `interval_minutes` changes on an interval medication and the first-dose time stays the same, the service soft-deletes the current anchor and inserts a new row with the same time and `effective_from` = now.
+- This follows Manage medications step 3 in `docs/diagrams/use-case-descriptions-v1.md`: a change to scheduleType, dosesPerDay, intervalMinutes, or the first-dose time removes today's unlogged slots and keeps existing DoseLog records. A new `effective_from` marks when the new rule starts.
+
+## med-schedule Step 4 - Dose reconciler
+
+**Branch:** feat/phase2-med-schedule
+
+**Pure vs DB split**
+
+- `src/domain/reconcile.js` and `src/domain/zonedTime.js` are pure: they build the expected slots of a past day and compute `findMissingSlots(expectedSlots, existingLogs, now)`. No database, no clock.
+- `src/services/doseReconciler.js` reads the repositories, calls the pure functions, and saves the result in one transaction together with `last_reconciled_date`.
+- In C++ terms: the pure part is a function over structs, and the service is the one that does the file I/O.
+
+**Idempotency**
+
+- `createIfAbsent` is INSERT OR IGNORE. The unique indexes `uq_dose_fixed` and `uq_dose_interval` make a second insert of the same slot a no-op, so running twice (or after a lost date) adds 0 rows.
+- The transaction means `last_reconciled_date` moves only if every insert worked.
+- Idempotent = running it again changes nothing (like `x = 5;`, not `x++;`).
+- Two layers: `last_reconciled_date` makes a second run scan an empty range, and INSERT OR IGNORE blocks duplicates if a day is scanned again.
+- First run (NULL date) only saves yesterday, so repeated first runs never backfill.
+- Same idea in medicationService: `setMedicationActive` with the current state is a no-op (resume twice keeps `effective_from`), `updateMedication` writes only changed fields, and unchanged times keep their schedule rows.
+- Not idempotent on purpose: `createMedication` makes a new id each call, and a second `deleteMedication` throws "Medication is deleted" without changing data.
+
+**Doc rules that differ from the first plan**
+
+- Today is not reconciled. The range is (last_reconciled_date, yesterday], so "not yet past" is the day-end cutoff. `findMissingSlots` still drops slots that are not before `now` as a second guard.
+- A NULL `last_reconciled_date` is set to yesterday without backfill.
+- Interval days replay the chain: taken dose = taken_at + interval, skipped or missed = due time + interval. A dose after 23:59 is dropped, and the whole day is skipped if dose 1 fails the Effective-From Rule.
+- Time zone and DST: the service gets an IANA `timeZone`, stored in each log's `tz`. Spring-forward gaps shift forward, fall-back picks the first occurrence.
+
+**Equivalence partitioning (SFT221)**
+
+| Input | Partitions | Test IDs |
+|-------|------------|----------|
+| Slot time vs now | past / exactly now / future (today) | TC-133, TC-141 |
+| Log state | taken, skipped, missed / unlogged | TC-134, TC-142 |
+| `effective_from` | before slot / equal / after slot | TC-121, TC-126, TC-145 |
+| Medication state | active / paused / soft-deleted schedule / soft-deleted medication | TC-143, TC-144 |
+| Schedule type | fixed / interval | TC-121 to TC-132, TC-146 |
+| Interval end of day | 23:59 kept / 00:00 dropped | TC-125, TC-129, TC-148 |
+| `last_reconciled_date` | NULL / yesterday / older | TC-137, TC-138, TC-139 |
+
+**Compared with the US-04a sequence diagram (SYD466)**
+
+- The diagram has the same loop (create DoseLog, setStatus missed, persist, setLastReconciledDate). It does not show the NULL branch, the transaction, the interval chain, or that today is excluded; the use case text covers those. Its guard `lastReconciledDate < yesterday` also skips NULL, so NULL needs its own branch.
+
+**Hooked into medicationService**
+
+- When a `reconciler` is passed, each mutation calls `reconcile()` first, inside the same transaction. A failed mutation rolls back the missed logs and `last_reconciled_date`, and a failed reconcile aborts the mutation.
+- If no `reconciler` is passed, the service behaves as before. Validation that runs before the transaction (for example a missing name) never starts a reconcile.
+
+## med-schedule - Branch summary
+
+- Built: pure time and reconcile helpers, a DB adapter, four repositories, a transactional medication service, and a DoseReconciler hooked into every medication mutation.
+- Tests: 13 suites, 156 tests (TC-01 to TC-155), all on in-memory SQLite.
+- Deferred: alarm resync (feat/phase2-notifications), check-in and history (feat/phase2-checkin-history), one device check of expo-sqlite and Hermes `Intl`, and time zone travel (v1.1 backlog).

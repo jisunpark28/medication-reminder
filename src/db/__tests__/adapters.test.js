@@ -1,0 +1,161 @@
+import Database from "better-sqlite3";
+import { createExpoAdapter, createSqliteTestAdapter } from "../adapters";
+
+describe("createSqliteTestAdapter", () => {
+  let raw;
+  let db;
+
+  beforeEach(() => {
+    raw = new Database(":memory:");
+    raw.exec("CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT NOT NULL UNIQUE)");
+    db = createSqliteTestAdapter(raw);
+  });
+
+  afterEach(() => {
+    raw.close();
+  });
+
+  const count = () => raw.prepare("SELECT COUNT(*) AS n FROM t").get().n;
+
+  test("TC-73: run, get and all work with positional parameters and return promises", async () => {
+    const pending = db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+    expect(pending).toBeInstanceOf(Promise);
+    const result = await pending;
+    expect(result).toEqual({ changes: 1, lastInsertRowId: 1 });
+
+    await db.run("INSERT INTO t (v) VALUES (?)", ["b"]);
+    expect(await db.get("SELECT v FROM t WHERE id = ?", [2])).toEqual({ v: "b" });
+    expect(await db.all("SELECT v FROM t ORDER BY id")).toEqual([{ v: "a" }, { v: "b" }]);
+  });
+
+  test("TC-74: get returns null when no row matches", async () => {
+    expect(await db.get("SELECT v FROM t WHERE id = ?", [99])).toBeNull();
+  });
+
+  test("TC-75: a failing statement rejects the promise instead of throwing synchronously", async () => {
+    await expect(db.run("INSERT INTO t (v) VALUES (?)", [null])).rejects.toThrow(
+      /NOT NULL constraint failed/
+    );
+  });
+
+  test("TC-76: transaction commits on success and returns the function result", async () => {
+    const result = await db.transaction(async () => {
+      await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+      await db.run("INSERT INTO t (v) VALUES (?)", ["b"]);
+      return "done";
+    });
+
+    expect(result).toBe("done");
+    expect(count()).toBe(2);
+    expect(raw.inTransaction).toBe(false);
+  });
+
+  test("TC-77: transaction rolls back and rethrows when the function throws", async () => {
+    await expect(
+      db.transaction(async () => {
+        await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+        throw new Error("boom");
+      })
+    ).rejects.toThrow("boom");
+
+    expect(count()).toBe(0);
+    expect(raw.inTransaction).toBe(false);
+  });
+
+  test("TC-78: transaction rolls back earlier writes when a later statement fails", async () => {
+    await expect(
+      db.transaction(async () => {
+        await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+        await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+      })
+    ).rejects.toThrow(/UNIQUE constraint failed/);
+
+    expect(count()).toBe(0);
+  });
+
+  test("TC-79: transaction works across awaited async steps", async () => {
+    await db.transaction(async () => {
+      await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await db.run("INSERT INTO t (v) VALUES (?)", ["b"]);
+    });
+
+    expect(count()).toBe(2);
+  });
+
+  test("TC-80: a new transaction works after a failed one", async () => {
+    await expect(
+      db.transaction(async () => {
+        await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+        throw new Error("boom");
+      })
+    ).rejects.toThrow("boom");
+
+    await db.transaction(async () => {
+      await db.run("INSERT INTO t (v) VALUES (?)", ["b"]);
+    });
+
+    expect(count()).toBe(1);
+  });
+
+  test("TC-81: a nested transaction joins the outer one, so an outer failure rolls back both", async () => {
+    await expect(
+      db.transaction(async () => {
+        await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+        await db.transaction(async () => {
+          await db.run("INSERT INTO t (v) VALUES (?)", ["b"]);
+        });
+        throw new Error("boom");
+      })
+    ).rejects.toThrow("boom");
+
+    expect(count()).toBe(0);
+  });
+});
+
+describe("createExpoAdapter", () => {
+  function fakeExpoDb() {
+    return {
+      runAsync: jest.fn(async () => ({ changes: 2, lastInsertRowId: 7 })),
+      getFirstAsync: jest.fn(async () => undefined),
+      getAllAsync: jest.fn(async () => [{ v: "a" }]),
+      withTransactionAsync: jest.fn(async (task) => {
+        await task();
+      }),
+    };
+  }
+
+  test("TC-82: run, get and all delegate to the expo-sqlite methods", async () => {
+    const expoDb = fakeExpoDb();
+    const db = createExpoAdapter(expoDb);
+
+    expect(await db.run("UPDATE t SET v = ?", ["x"])).toEqual({ changes: 2, lastInsertRowId: 7 });
+    expect(expoDb.runAsync).toHaveBeenCalledWith("UPDATE t SET v = ?", ["x"]);
+
+    expect(await db.get("SELECT 1", [])).toBeNull();
+    expect(expoDb.getFirstAsync).toHaveBeenCalledWith("SELECT 1", []);
+
+    expect(await db.all("SELECT v FROM t")).toEqual([{ v: "a" }]);
+    expect(expoDb.getAllAsync).toHaveBeenCalledWith("SELECT v FROM t", []);
+  });
+
+  test("TC-83: transaction uses withTransactionAsync and returns the function result", async () => {
+    const expoDb = fakeExpoDb();
+    const db = createExpoAdapter(expoDb);
+
+    const result = await db.transaction(async () => "done");
+
+    expect(result).toBe("done");
+    expect(expoDb.withTransactionAsync).toHaveBeenCalledTimes(1);
+  });
+
+  test("TC-84: transaction rethrows the function's error", async () => {
+    const db = createExpoAdapter(fakeExpoDb());
+
+    await expect(
+      db.transaction(async () => {
+        throw new Error("boom");
+      })
+    ).rejects.toThrow("boom");
+  });
+});
