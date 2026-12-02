@@ -117,3 +117,22 @@ Jest runs test files that state the expected result, so I can catch broken code 
 ## Step 4 - Schema tests
 
 - `:memory:` creates a temporary database in RAM that disappears when the connection closes. Each test gets a fresh, fast database with no files left behind.
+
+## med-schedule Step 2 - DB adapter
+
+**Branch:** feat/phase2-med-schedule
+
+**Polymorphism without classes**
+
+`adapters.js` works like C++ polymorphism. In C++, I would write an abstract class `DbAdapter` with four pure virtual functions (`run`, `get`, `all`, `transaction`), and two child classes, `ExpoAdapter` and `TestAdapter`, would each implement them. JavaScript has no abstract classes or pure virtual functions, so instead I use plain objects that have methods with the same names. The repositories only call those four methods, so the same code runs on expo-sqlite in the app and on better-sqlite3 in Jest.
+
+**Factory function (instead of a constructor)**
+
+- `createExpoAdapter(expoDb)` and `createSqliteTestAdapter(betterDb)` build and return an object with the four methods.
+- They play the role of a C++ constructor: each call creates a new adapter object.
+
+**Closure**
+
+- The returned methods still remember `expoDb` (or `betterDb`) after the factory function has finished.
+- This works like a private member variable in a C++ object: only the methods can reach it.
+- In the test adapter, `depth` is also kept in the closure to track nested transactions.
