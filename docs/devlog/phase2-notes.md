@@ -221,3 +221,9 @@ Jest runs test files that state the expected result, so I can catch broken code 
 
 - When a `reconciler` is passed, each mutation calls `reconcile()` first, inside the same transaction. A failed mutation rolls back the missed logs and `last_reconciled_date`, and a failed reconcile aborts the mutation.
 - If no `reconciler` is passed, the service behaves as before. Validation that runs before the transaction (for example a missing name) never starts a reconcile.
+
+## med-schedule - Branch summary
+
+- Built: pure time and reconcile helpers, a DB adapter, four repositories, a transactional medication service, and a DoseReconciler hooked into every medication mutation.
+- Tests: 13 suites, 156 tests (TC-01 to TC-155), all on in-memory SQLite.
+- Deferred: alarm resync (feat/phase2-notifications), check-in and history (feat/phase2-checkin-history), one device check of expo-sqlite and Hermes `Intl`, and time zone travel (v1.1 backlog).
