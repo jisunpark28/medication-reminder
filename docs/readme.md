@@ -22,10 +22,12 @@ Built bottom-up: each layer is tested before the next one depends on it.
 **`feat/phase2-med-schedule`** _(In Progress)_
 
 - `src/domain/time.js` - Pure time helpers and interval slots with the 23:59 cutoff; no DB needed _(Completed)_
-- `src/db/adapters.js` - Shared async DB adapter for the app (expo-sqlite) and Jest (better-sqlite3) _(In Progress)_
-- `src/repositories/` - SQL-only data access for medications, schedules, dose logs, and settings _(In Progress)_
-- `src/services/medicationService.js` - Medication and schedule CRUD in one transaction, with schedule rules _(Planned)_
-- `src/services/doseReconciler.js` - Marks past unlogged dose slots as missed, using time helpers and repositories _(Planned)_
+- `src/domain/zonedTime.js` - IANA time zone helpers for local dates, times, and DST _(Completed)_
+- `src/domain/reconcile.js` - Pure slot builder and findMissingSlots; no DB needed _(Completed)_
+- `src/db/adapters.js` - Shared async DB adapter for the app (expo-sqlite) and Jest (better-sqlite3) _(Completed)_
+- `src/repositories/` - SQL-only data access for medications, schedules, dose logs, and settings _(Completed)_
+- `src/services/medicationService.js` - Medication and schedule CRUD in one transaction, with schedule rules _(Completed)_
+- `src/services/doseReconciler.js` - Marks past unlogged dose slots as missed, using time helpers and repositories _(Completed)_
 
 **`feat/phase2-notifications`** _(Planned)_
 

@@ -3,9 +3,9 @@
 ## Scope
 
 - In scope: SQLite schema v1 (`src/db/schemaSql.js`) and the v1 migration rule.
-- In scope: pure time helpers in `src/domain/time.js`.
+- In scope: pure time helpers in `src/domain/time.js`, plus time zone and reconcile helpers in `src/domain/zonedTime.js` and `src/domain/reconcile.js`.
 - In scope: repositories in `src/repositories/` and the DB adapter in `src/db/adapters.js`.
-- In scope: services in `src/services/` (medication and schedule CRUD, pause and resume).
+- In scope: services in `src/services/` (medication and schedule CRUD, pause and resume, dose reconciliation).
 - Out of scope: UI, notifications, and on-device behaviour.
 
 ## Approach
@@ -171,3 +171,66 @@
 | TC-110 | updateMedication interval | change `doses_per_day`, same first-dose time passed | Old anchor soft-deleted, new row same time, `effective_from` = now, one active row | Changing doses per day is treated the same as changing the interval. |
 | TC-111 | updateMedication | name only, on an interval medication | Same anchor id and `effective_from` | Editing the label does not restart the schedule. |
 | TC-112 | updateMedication interval | change `interval_minutes` when a dose log exists | Log kept, still pointing at the old schedule id | History survives a rule change. |
+
+### Domain - zoned time
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-113 | zonedTimeToInstant | winter date, 08:00, `America/Toronto` | 13:00 UTC | A local time becomes the right instant (UTC-5). |
+| TC-114 | zonedTimeToInstant | summer date, 08:00 | 12:00 UTC | The daylight offset (UTC-4) is used in summer. |
+| TC-115 | zonedTimeToInstant | 2027-03-14 at 01:30 / 02:30 / 03:30 | 06:30 UTC / 07:30 UTC / 07:30 UTC | A time skipped by spring-forward shifts forward. |
+| TC-116 | zonedTimeToInstant | 2026-11-01 at 01:30 / 02:30 | 05:30 UTC / 07:30 UTC | A repeated time on fall-back picks the first occurrence. |
+| TC-117 | toZonedDateKey, toZonedTimeKey, bad keys | an instant late in the evening in Toronto; `2026-1-1`; `8:00` | Local date and time; throw on bad keys | The local day is not the UTC day, and bad input is rejected. |
+
+### Domain - reconcile
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-118 | addDays | month end, year end, leap day, negative, 0 | Correct date keys | Date arithmetic does not depend on the device time zone. |
+| TC-119 | listDateKeys | gap of 3 days; same day; end before start | Start excluded, end included; empty lists | The scan range is (last reconciled date, yesterday]. |
+| TC-120 | slotKey | slots and dose_logs rows, fixed and interval | Same key for the same slot | Fixed slots are keyed by time and interval doses by dose index. |
+| TC-121 | buildSlotsForDate fixed | `effective_from` after / equal to / before the slot | Excluded / kept / kept | Effective-From Rule: the slot instant must be at or after `effective_from`. |
+| TC-122 | buildSlotsForDate fixed | one fixed schedule | One slot with time, `doseIndex` null, local instant | The shape of a fixed slot. |
+| TC-123 | buildSlotsForDate fixed | 02:30 on 2027-03-14 | Key `02:30`, instant shifted to 03:30 local | A skipped DST time keeps its identity but uses the shifted instant. |
+| TC-124 | buildSlotsForDate interval | nothing logged, 08:00, every 6 h, 3 doses | 08:00, 14:00, 20:00 with indexes 1-3 | Planned doses are anchor + (k - 1) x interval. |
+| TC-125 | buildSlotsForDate interval | last dose at 23:59 / at 00:00 next day | Kept / dropped | The 23:59 boundary: 23:59 is kept, later is dropped. |
+| TC-126 | buildSlotsForDate interval | `effective_from` one minute after dose 1 | No slots | The whole day is skipped if dose 1 fails the Effective-From Rule. |
+| TC-127 | buildSlotsForDate interval | dose 1 taken at 10:30 | 08:00, 16:30, 22:30 | A late taken dose moves the later doses. |
+| TC-128 | buildSlotsForDate interval | dose 1 skipped or missed; dose 1 taken late, dose 2 skipped | 14:00, 20:00; 14:20, 20:20 | A skipped or missed dose chains from its due time. |
+| TC-129 | buildSlotsForDate interval | dose 1 taken at 18:30 | Only dose 1 | A dose pushed past 23:59 is dropped. |
+| TC-130 | buildSlotsForDate interval | dose 2 logged at 15:10 | 08:00, 15:10, 21:10 | A logged dose keeps its stored time. |
+| TC-131 | buildSlotsForDate interval | logs of another medication or another date | Chain unchanged | Only this medication's logs of this day count. |
+| TC-132 | buildSlotsForDate interval | 00:30 every 2 h on 2027-03-14 | 00:30, 03:30, 05:30 | Chains use absolute instants across the DST change. |
+| TC-133 | findMissingSlots | slots before, at and after now | Only slots before now | A slot exactly at now is not past yet. |
+| TC-134 | findMissingSlots | taken, skipped, missed logs and an unlogged slot | Only the unlogged slot | Any existing log counts as logged. |
+| TC-135 | findMissingSlots | logs with a different dose index, time, medication or date | Only the exact slot key is removed | Matching uses the slot key, not just the time. |
+| TC-136 | findMissingSlots | no slots; everything logged | Empty list | Nothing to fill. |
+
+### Services - dose reconciler
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-137 | reconcile | `last_reconciled_date` NULL | Set to yesterday, 0 inserted | A first run does not backfill older days. |
+| TC-138 | reconcile | `last_reconciled_date` = yesterday | Nothing changes | Opening the app twice in a day does no work. |
+| TC-139 | reconcile | 3-day gap, 2 fixed times | 6 missed logs, correct fields, date = yesterday | Every unlogged past slot on every day gets a missed log with snapshots and tz. |
+| TC-140 | reconcile | run twice; run again after resetting the date | 2nd and 3rd run insert 0 | No duplicates, thanks to INSERT OR IGNORE and the unique index. |
+| TC-141 | reconcile | a past slot earlier today | No log for today | Today's past slots stay Overdue until midnight. |
+| TC-142 | reconcile | taken and skipped logs already exist | Kept unchanged, only the gap filled | Reconciliation never edits existing logs. |
+| TC-143 | reconcile | soft-deleted schedule; soft-deleted medication | Excluded | Deleted items produce no missed logs. |
+| TC-144 | reconcile | paused medication | Excluded | Paused medications produce no missed logs. |
+| TC-145 | reconcile | schedule created in the middle of the gap | Only slots at or after `effective_from` | Slots from before the schedule existed are not missed. |
+| TC-146 | reconcile | interval medication, nothing logged | Doses 1-3 with chained times | Interval doses are stored by dose index. |
+| TC-147 | reconcile | dose 1 taken late | Missed doses 2 and 3 at shifted times | The chain replay uses the real taken time. |
+| TC-148 | reconcile | interval dose due after 23:59 | Dropped, no log | A dose past midnight is not missed. |
+| TC-149 | reconcile rollback | 3rd insert throws | No logs, date unchanged, a retry works | All or nothing: the date moves only if every insert succeeded. |
+| TC-150 | reconcile | clock 22:30 local, but already the next day in UTC | Range ends at the local yesterday | The injected time zone decides what today is. |
+| TC-151 | factory | no `newId` | Throw at creation | Ids are always supplied by the caller. |
+
+### Services - reconcile hook
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-152 | hook order | create, update, pause, and delete with a reconciler | `reconcile()` is called, then the write | Past days are filled before the medication is changed. |
+| TC-153 | hook rollback | real reconciler, then a schedule insert throws | Missed logs and `last_reconciled_date` rolled back, existing medication kept | A failed mutation also undoes the reconcile, because they share one transaction. |
+| TC-154 | hook abort | `reconcile()` throws | No medication or schedule row | A failed reconcile aborts the mutation. |
+| TC-155 | hook validation | bad name, unknown field, non-boolean `isActive`; then a missing id | Reconcile is not called; then it is called once | Checks that run before the transaction leave the database alone. Checks inside it still start with reconcile. |

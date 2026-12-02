@@ -83,12 +83,14 @@ function validateMedication(med, times) {
  * runs in ONE transaction, so a failure leaves the database unchanged.
  * Rules live here, SQL lives in the repositories. Callers pass snake_case
  * column names, like the repositories.
- * Later hooks: reconcile past days before each mutation (doseReconciler) and
- * resync alarms after it (feat/phase2-notifications).
+ * When a `reconciler` is passed, each mutation first calls reconcile() inside
+ * the same transaction, so a failure rolls back both. Alarm resync comes later
+ * (feat/phase2-notifications).
  * @param {{ db: ReturnType<import("../db/adapters").createExpoAdapter>,
  *   medications: ReturnType<import("../repositories/medicationRepository").createMedicationRepository>,
  *   schedules: ReturnType<import("../repositories/scheduleRepository").createScheduleRepository>,
- *   newId: () => string, clock?: () => string }} deps
+ *   newId: () => string, clock?: () => string,
+ *   reconciler?: { reconcile: () => Promise<unknown> } }} deps
  *   `newId` makes row ids (the app passes a UUID function); `clock` returns an ISO string.
  */
 export function createMedicationService({
@@ -97,9 +99,16 @@ export function createMedicationService({
   schedules,
   newId,
   clock = () => new Date().toISOString(),
+  reconciler,
 }) {
   if (typeof newId !== "function") {
     throw new Error("newId is required");
+  }
+
+  async function maybeReconcile() {
+    if (reconciler) {
+      await reconciler.reconcile();
+    }
   }
 
   async function withSchedules(id) {
@@ -142,6 +151,7 @@ export function createMedicationService({
       assertKnownFields(med ?? {});
       validateMedication(med, times);
       return db.transaction(async () => {
+        await maybeReconcile();
         const now = clock();
         const id = newId();
         await medications.create({ ...med, id, name: med.name.trim(), now });
@@ -169,6 +179,7 @@ export function createMedicationService({
       const wanted = changes ?? {};
       assertKnownFields(wanted);
       return db.transaction(async () => {
+        await maybeReconcile();
         const now = clock();
         const current = await requireLive(id);
         const next = { ...current, ...wanted };
@@ -246,6 +257,7 @@ export function createMedicationService({
      */
     async deleteMedication(id) {
       await db.transaction(async () => {
+        await maybeReconcile();
         const now = clock();
         await requireLive(id);
         await schedules.softDeleteByMedication(id, now);
@@ -266,6 +278,7 @@ export function createMedicationService({
         fail("isActive must be true or false");
       }
       return db.transaction(async () => {
+        await maybeReconcile();
         const now = clock();
         const current = await requireLive(id);
         const value = isActive ? 1 : 0;
