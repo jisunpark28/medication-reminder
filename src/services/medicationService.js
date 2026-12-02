@@ -156,7 +156,10 @@ export function createMedicationService({
      * Change medication fields and, when `times` is given, diff the schedule rows:
      * removed times are soft-deleted, added times get a new row with
      * effective_from = now, unchanged times keep their row. A schedule type
-     * change replaces all rows. Pause or resume uses setMedicationActive.
+     * change replaces all rows. On an interval medication, a change to
+     * doses_per_day or interval_minutes also replaces the anchor row (same
+     * time, effective_from = now), even if the time is unchanged. Name or
+     * dosage edits keep the row. Pause or resume uses setMedicationActive.
      * @param {string} id
      * @param {object} changes allowed medication fields only
      * @param {string[]} [times] full list of times the medication should have
@@ -203,6 +206,24 @@ export function createMedicationService({
           }
           for (const time of added) {
             await addSchedule(id, time, now);
+          }
+        }
+
+        const intervalRuleChanged =
+          !typeChanged &&
+          next.schedule_type === "interval" &&
+          (next.doses_per_day !== current.doses_per_day ||
+            next.interval_minutes !== current.interval_minutes);
+        const timesUnchanged =
+          times === undefined ||
+          (times.length === 1 &&
+            currentRows.length === 1 &&
+            times[0] === currentRows[0].time_of_day);
+        // Same time, new rule: replace the anchor so effective_from marks the change.
+        if (intervalRuleChanged && timesUnchanged) {
+          for (const row of currentRows) {
+            await schedules.softDelete(row.id, now);
+            await addSchedule(id, row.time_of_day, now);
           }
         }
 

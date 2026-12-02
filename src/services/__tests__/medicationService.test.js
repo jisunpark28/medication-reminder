@@ -364,4 +364,69 @@ describe("medicationService", () => {
   test("TC-108: the factory requires a newId function", () => {
     expect(() => createMedicationService({ db, medications: meds, schedules })).toThrow("newId is required");
   });
+
+  test("TC-109: changing interval_minutes replaces the anchor even when the time is omitted", async () => {
+    const saved = await service.createMedication(interval, ["08:00"]);
+    const oldId = saved.schedules[0].id;
+    currentTime = LATER;
+
+    const updated = await service.updateMedication(saved.id, { interval_minutes: 240 });
+
+    expect(updated.interval_minutes).toBe(240);
+    expect(updated.schedules).toHaveLength(1);
+    expect(updated.schedules[0]).toMatchObject({ time_of_day: "08:00", effective_from: LATER });
+    expect(updated.schedules[0].id).not.toBe(oldId);
+    expect((await schedules.getById(oldId)).deleted_at).toBe(LATER);
+    expect(await schedules.countActiveByMedication(saved.id)).toBe(1);
+  });
+
+  test("TC-110: changing doses_per_day replaces the anchor when the same time is passed", async () => {
+    const saved = await service.createMedication(interval, ["08:00"]);
+    const oldId = saved.schedules[0].id;
+    currentTime = LATER;
+
+    const updated = await service.updateMedication(saved.id, { doses_per_day: 4 }, ["08:00"]);
+
+    expect(updated.doses_per_day).toBe(4);
+    expect(updated.schedules).toHaveLength(1);
+    expect(updated.schedules[0]).toMatchObject({ time_of_day: "08:00", effective_from: LATER });
+    expect(updated.schedules[0].id).not.toBe(oldId);
+    expect((await schedules.getById(oldId)).deleted_at).toBe(LATER);
+    expect(await schedules.countActiveByMedication(saved.id)).toBe(1);
+  });
+
+  test("TC-111: a name-only edit on an interval medication keeps the same anchor row", async () => {
+    const saved = await service.createMedication(interval, ["08:00"]);
+    currentTime = LATER;
+
+    const updated = await service.updateMedication(saved.id, { name: "Tylenol Extra" });
+
+    expect(updated).toMatchObject({ name: "Tylenol Extra", updated_at: LATER });
+    expect(updated.schedules).toEqual(saved.schedules);
+  });
+
+  test("TC-112: replacing the interval anchor keeps existing dose logs", async () => {
+    const saved = await service.createMedication(interval, ["08:00"]);
+    await doseLogs.create({
+      id: "log-1",
+      medication: saved,
+      schedule_id: saved.schedules[0].id,
+      scheduled_date: "2026-12-02",
+      scheduled_time: "08:00",
+      tz: "America/Toronto",
+      status: "skipped",
+      now: NOW,
+    });
+    currentTime = LATER;
+
+    await service.updateMedication(saved.id, { interval_minutes: 240 });
+
+    const logs = await doseLogs.listByDate("2026-12-02");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({
+      schedule_id: saved.schedules[0].id,
+      medication_name_snapshot: "Tylenol",
+      status: "skipped",
+    });
+  });
 });

@@ -169,6 +169,7 @@ Jest runs test files that state the expected result, so I can catch broken code 
 - `await` inside `forEach` does not wait, so the service uses `for...of`.
 - The string `"false"` is truthy, so `setMedicationActive` accepts only a real boolean (`typeof isActive === "boolean"`).
 
-**Open question for Step 4**
+**Decision: interval rule changes start a new anchor row**
 
-- If only `doses_per_day` or `interval_minutes` changes on an interval medication, the anchor row is kept and `effective_from` is not reset. How today's unlogged slots should react is decided with the reconciler.
+- If `doses_per_day` or `interval_minutes` changes on an interval medication and the first-dose time stays the same, the service soft-deletes the current anchor and inserts a new row with the same time and `effective_from` = now.
+- This follows Manage medications step 3 in `docs/diagrams/use-case-descriptions-v1.md`: a change to scheduleType, dosesPerDay, intervalMinutes, or the first-dose time removes today's unlogged slots and keeps existing DoseLog records. A new `effective_from` marks when the new rule starts.

@@ -167,3 +167,7 @@
 | TC-106 | setMedicationActive | set the state it already has | No change | A repeated tap does not reset `effective_from`. |
 | TC-107 | setMedicationActive | non-boolean; missing id; deleted medication | Throw | Only real pause or resume requests are accepted. |
 | TC-108 | factory | no `newId` | Throw at creation | Ids are always supplied by the caller. |
+| TC-109 | updateMedication interval | change `interval_minutes`, times omitted | Old anchor soft-deleted, new row same time, `effective_from` = now, one active row | A new interval starts a new anchor even when the first-dose time stays the same. |
+| TC-110 | updateMedication interval | change `doses_per_day`, same first-dose time passed | Old anchor soft-deleted, new row same time, `effective_from` = now, one active row | Changing doses per day is treated the same as changing the interval. |
+| TC-111 | updateMedication | name only, on an interval medication | Same anchor id and `effective_from` | Editing the label does not restart the schedule. |
+| TC-112 | updateMedication interval | change `interval_minutes` when a dose log exists | Log kept, still pointing at the old schedule id | History survives a rule change. |
