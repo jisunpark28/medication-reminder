@@ -136,3 +136,39 @@ Jest runs test files that state the expected result, so I can catch broken code 
 - The returned methods still remember `expoDb` (or `betterDb`) after the factory function has finished.
 - This works like a private member variable in a C++ object: only the methods can reach it.
 - In the test adapter, `depth` is also kept in the closure to track nested transactions.
+
+## med-schedule Step 3 - Medication service
+
+**Branch:** feat/phase2-med-schedule
+
+**Proving the rollback with a test**
+
+- The service rejects duplicate times before the database sees them, so a normal duplicate never reaches the unique index.
+- To force a real database error, the test wraps the schedules repository so the 2nd `create` reuses the 1st time. The unique index `uq_sched_active` then fails after the medication row was inserted.
+- After the error, both `medications` and `medication_schedules` have 0 rows, so the whole transaction rolled back.
+- Check of the test itself: with the transaction removed, 4 service tests failed. The tests really catch a missing transaction.
+
+**COMMIT is final**
+
+- Before COMMIT, ROLLBACK undoes every change in the transaction.
+- After COMMIT, a normal ROLLBACK can no longer undo it. Old values can only be recovered if they were saved somewhere else, for example an audit table filled by a trigger (DBS311).
+- This app has no audit tables. Soft delete (`deleted_at`) and new schedule rows with `effective_from` keep old rows readable instead.
+
+**Where rules live**
+
+- Repositories run SQL only. The service holds the rules: input checks, one active schedule row for interval medications, and a final row count check before COMMIT.
+- Repositories do not enforce the one-row rule (TC-45), so the service is the last guard.
+
+**Dependency injection**
+
+- `clock` and `newId` are passed in, not created inside the service.
+- Tests pass a fixed time and fake repositories. In C++, this is like passing a function pointer instead of calling `time()` directly.
+
+**Two JavaScript traps**
+
+- `await` inside `forEach` does not wait, so the service uses `for...of`.
+- The string `"false"` is truthy, so `setMedicationActive` accepts only a real boolean (`typeof isActive === "boolean"`).
+
+**Open question for Step 4**
+
+- If only `doses_per_day` or `interval_minutes` changes on an interval medication, the anchor row is kept and `effective_from` is not reset. How today's unlogged slots should react is decided with the reconciler.

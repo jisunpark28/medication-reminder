@@ -5,6 +5,7 @@
 - In scope: SQLite schema v1 (`src/db/schemaSql.js`) and the v1 migration rule.
 - In scope: pure time helpers in `src/domain/time.js`.
 - In scope: repositories in `src/repositories/` and the DB adapter in `src/db/adapters.js`.
+- In scope: services in `src/services/` (medication and schedule CRUD, pause and resume).
 - Out of scope: UI, notifications, and on-device behaviour.
 
 ## Approach
@@ -137,3 +138,32 @@
 | TC-82 | Expo adapter | run / get / all | Calls `runAsync`, `getFirstAsync`, `getAllAsync` | Uses a fake `expoDb`. |
 | TC-83 | Expo adapter transaction | successful function | Uses `withTransactionAsync`, returns result | Result is passed back out. |
 | TC-84 | Expo adapter transaction | function throws | Rethrows the error | The caller sees the failure. |
+
+### Services - medications
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-85 | createMedication | fixed, name with spaces, two times | Medication row plus one schedule row per time, `effective_from` = now | Saving a fixed medication creates its reminder times in one go. |
+| TC-86 | createMedication | interval with one first-dose time | One anchor schedule row | An interval medication stores only dose 1; later doses are computed. |
+| TC-87 | createMedication validation | name missing, blank or not text | Throw, nothing saved | A medication must have a name. |
+| TC-88 | createMedication validation | fixed with no time, duplicate times, `25:00`, no list | Throw, nothing saved | A fixed medication needs valid, unique times. |
+| TC-89 | createMedication validation | interval: 0 or 2 times, doses 1 / 13, interval 59 / 721, missing values; also 2 / 60 and 12 / 720 | Reject / accept at the edges | Interval values must stay inside the allowed ranges, and are never filled in for the user. |
+| TC-90 | createMedication validation | unknown field, `form` = 'pill', fixed with `doses_per_day` | Throw, nothing saved | Bad fields are rejected before the database sees them. |
+| TC-91 | createMedication rollback | 2nd schedule row hits the unique (medication, time) index | Throw, no medication row and no schedule rows | If a later insert fails, the medication row is undone too. |
+| TC-92 | createMedication rollback | 2nd schedule insert throws | Throw, no medication row and no schedule rows | All or nothing for any failure, not only a duplicate. |
+| TC-93 | updateMedication | name and dosage only, no times | Fields and `updated_at` change, schedule rows untouched | Editing the label does not touch reminders. |
+| TC-94 | updateMedication diff | times 08:00, 12:00, 20:00 become 08:00, 20:00, 22:00 | 12:00 soft-deleted, 22:00 new with `effective_from` = now, others kept | Only changed times are touched, so unchanged rows keep their history. |
+| TC-95 | updateMedication diff | add back a time removed earlier | New row created | A deleted time can be used again. |
+| TC-96 | updateMedication type change | fixed to interval without times; with times; interval back to fixed | Throw / all rows replaced / interval fields cleared | Changing the schedule type rebuilds the schedule. |
+| TC-97 | updateMedication interval | change interval and move the anchor | Old anchor soft-deleted, one active row | An interval medication keeps exactly one anchor row. |
+| TC-98 | updateMedication interval rule | two times; a repository that fails to delete the old row | Throw, rows unchanged | The service enforces the one-row rule that repositories do not (TC-45). |
+| TC-99 | updateMedication validation | `doses_per_day` 1, blank name, `is_active`, `deleted_at` | Throw, row unchanged | The final result is checked, and pause or delete cannot sneak in through an edit. |
+| TC-100 | updateMedication rollback | schedule insert throws after field update and delete | Throw, name and schedule rows unchanged | An edit is all or nothing. |
+| TC-101 | updateMedication | missing id; deleted medication | Throw 'not found' / 'deleted' | Edits only work on live medications. |
+| TC-102 | deleteMedication | medication with schedules and a dose log | Medication and schedules soft-deleted, other medications and the log kept | History survives deletion. |
+| TC-103 | deleteMedication | missing id; deleting twice | Throw 'not found' / 'deleted' | A medication can be deleted only once. |
+| TC-104 | setMedicationActive | pause | `is_active` = 0, schedule rows unchanged, absent from `v_active_schedules` | Pausing stops reminders without deleting anything. |
+| TC-105 | setMedicationActive | resume with one inactive schedule row | `effective_from` = now on active rows only | Earlier slots are not counted as missed after a resume. |
+| TC-106 | setMedicationActive | set the state it already has | No change | A repeated tap does not reset `effective_from`. |
+| TC-107 | setMedicationActive | non-boolean; missing id; deleted medication | Throw | Only real pause or resume requests are accepted. |
+| TC-108 | factory | no `newId` | Throw at creation | Ids are always supplied by the caller. |
