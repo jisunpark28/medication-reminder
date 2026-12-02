@@ -19,7 +19,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `src/db/` - SQLite schema v1, migration, and safe init (the base layer) _(Completed)_
 - `docs/05-test-plan.md` - Schema test cases TC-01 to TC-15 _(Completed)_
 
-**`feat/phase2-med-schedule`** _(In Progress)_
+**`feat/phase2-med-schedule`** _(Merged)_
 
 - `src/domain/time.js` - Pure time helpers and interval slots with the 23:59 cutoff; no DB needed _(Completed)_
 - `src/domain/zonedTime.js` - IANA time zone helpers for local dates, times, and DST _(Completed)_
@@ -29,7 +29,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `src/services/medicationService.js` - Medication and schedule CRUD in one transaction, with schedule rules _(Completed)_
 - `src/services/doseReconciler.js` - Marks past unlogged dose slots as missed, using time helpers and repositories _(Completed)_
 
-**`feat/phase2-notifications`** _(Planned)_
+**`feat/phase2-notifications`** _(In Progress)_
 
 - `app.json` - Notification channels and Android permissions _(Planned)_
 - `src/services/scheduleService.js` - Schedules reminders and re-syncs all alarms _(Planned)_
