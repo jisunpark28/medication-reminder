@@ -113,3 +113,7 @@ Jest runs test files that state the expected result, so I can catch broken code 
 - `expo-sqlite`: used by the app on the phone.
 - `better-sqlite3`: used only in Jest, so tests run fast in Node without a device.
   Both test tools are devDependencies, so they never ship in the app.
+
+## Step 4 - Schema tests
+
+- `:memory:` creates a temporary database in RAM that disappears when the connection closes. Each test gets a fresh, fast database with no files left behind.
