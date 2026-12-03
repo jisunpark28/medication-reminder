@@ -227,3 +227,27 @@ Jest runs test files that state the expected result, so I can catch broken code 
 - Built: pure time and reconcile helpers, a DB adapter, four repositories, a transactional medication service, and a DoseReconciler hooked into every medication mutation.
 - Tests: 13 suites, 156 tests (TC-01 to TC-155), all on in-memory SQLite.
 - Deferred: alarm resync (feat/phase2-notifications), check-in and history (feat/phase2-checkin-history), one device check of expo-sqlite and Hermes `Intl`, and time zone travel (v1.1 backlog).
+
+## notifications Step 2 - Dev build and device check
+
+- Built a development client with EAS (free tier) and ran it on the Android Emulator (Medium Phone, API 37, Google Play image).
+- Device check passed: `DB ready (user_version: 1)`, and Hermes `Intl` returned `08:00 / 07:00` for Toronto in July and December. The emulator zone was `America/New_York`, which uses the same offsets and DST rules as Toronto.
+
+## notifications Step 3 - Spike results
+
+Throwaway spike on `spike/notifications` (not merged). Emulator API 37, `expo-notifications` 58.1.11, one-shot `date` triggers.
+
+| # | Test | Result |
+|---|---|---|
+| S1 | Create channel, then request permission | Pass: prompt shown, `granted` |
+| S2 | Exact alarm permission | `denied` by default; `granted` after allowing it in settings |
+| S2 | `bestEffort` and `alarmClock`, 60 s, app in foreground | Pass: both on time (0-1 s) |
+| S3 | `alarmClock`, 3 min, reboot, app not opened | Pass: on time, alarm icon shown |
+| S4 | `alarmClock`, 2 min, light Doze (`force-idle light`) | Pass: posted at the target second |
+| - | Deep Doze | Not tested: the emulator stays at `INACTIVE` (no motion sensor); verify on a real device in Phase 4 |
+
+**Decisions**
+
+- Use `delivery: 'alarmClock'` for reminders. Without the exact alarm permission it falls back to `bestEffort`, so the Today banner must explain that reminders may be late (Step 7).
+- Create the channel before asking for notification permission.
+- Doze tests need `adb shell dumpsys battery unplug` and the screen off first; reset with `deviceidle unforce` and `battery reset`.
