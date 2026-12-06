@@ -234,3 +234,26 @@
 | TC-153 | hook rollback | real reconciler, then a schedule insert throws | Missed logs and `last_reconciled_date` rolled back, existing medication kept | A failed mutation also undoes the reconcile, because they share one transaction. |
 | TC-154 | hook abort | `reconcile()` throws | No medication or schedule row | A failed reconcile aborts the mutation. |
 | TC-155 | hook validation | bad name, unknown field, non-boolean `isActive`; then a missing id | Reconcile is not called; then it is called once | Checks that run before the transaction leave the database alone. Checks inside it still start with reconcile. |
+
+### Notifications - channel
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-156 | ensureReminderChannel | Android | Channel `reminders` created with name "Medication reminders", importance HIGH (6), lockscreenVisibility PRIVATE (2) | The lock-screen hides the body by default, matching the privacy rule. |
+| TC-157 | ensureReminderChannel | iOS or any non-Android platform | `setNotificationChannelAsync` is not called | Channels are an Android API, so other platforms are a no-op. |
+| TC-158 | ensureReminderChannel | Android, called twice | `setNotificationChannelAsync` is called twice with the same arguments | Creating the channel is idempotent; the Expo API is safe to repeat. |
+
+### Notifications - permissions
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-159 | requestNotificationPermission | Android, permission not granted | `setNotificationChannelAsync` runs before `requestPermissionsAsync` | The channel must exist before the Android 13+ permission prompt. |
+| TC-160 | requestNotificationPermission | Already granted | Channel is still ensured; `requestPermissionsAsync` is not called; status stays granted | A second visit must not re-prompt. |
+| TC-161 | requestNotificationPermission | Status is denied | `requestPermissionsAsync` is called and the returned status is used | The denied path still requests, then reports the new status. |
+| TC-162 | getReminderPermissionStatus | Android API 30 | exactAlarm is `not-required`; `getExactAlarmPermissionsAsync` is not called | Exact alarms are always allowed below Android 12. |
+| TC-163 | getReminderPermissionStatus | iOS | exactAlarm is `not-required` | Exact-alarm permission is Android-only. |
+| TC-164 | requestExactAlarmPermission | Android 31+, exactAlarm denied | `requestExactAlarmPermissionsAsync` is called, then the new status is returned | The settings screen is opened only when the permission is required and missing. |
+| TC-165 | requestExactAlarmPermission | Android 31+, exactAlarm granted | `requestExactAlarmPermissionsAsync` is not called | Already-allowed exact alarms are left alone. |
+| TC-166 | getReminderPermissionStatus | Android 31+, `getExactAlarmPermissionsAsync` is undefined | exactAlarm is `not-required` and no throw | The helper tolerates an older or incomplete notifications module. |
+| TC-167 | getReminderPermissionStatus | Notification status `undetermined` / `granted` / `denied` | Mapped to the same three strings | Status values stay in a small, documented set. |
+| TC-168 | requestExactAlarmPermission | Android API 30 | `requestExactAlarmPermissionsAsync` is not called; exactAlarm stays `not-required` | The request is skipped when exact alarms are not required. |
