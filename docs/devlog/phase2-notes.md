@@ -203,15 +203,15 @@ Jest runs test files that state the expected result, so I can catch broken code 
 
 **Equivalence partitioning (SFT221)**
 
-| Input | Partitions | Test IDs |
-|-------|------------|----------|
-| Slot time vs now | past / exactly now / future (today) | TC-133, TC-141 |
-| Log state | taken, skipped, missed / unlogged | TC-134, TC-142 |
-| `effective_from` | before slot / equal / after slot | TC-121, TC-126, TC-145 |
-| Medication state | active / paused / soft-deleted schedule / soft-deleted medication | TC-143, TC-144 |
-| Schedule type | fixed / interval | TC-121 to TC-132, TC-146 |
-| Interval end of day | 23:59 kept / 00:00 dropped | TC-125, TC-129, TC-148 |
-| `last_reconciled_date` | NULL / yesterday / older | TC-137, TC-138, TC-139 |
+| Input                  | Partitions                                                        | Test IDs                 |
+| ---------------------- | ----------------------------------------------------------------- | ------------------------ |
+| Slot time vs now       | past / exactly now / future (today)                               | TC-133, TC-141           |
+| Log state              | taken, skipped, missed / unlogged                                 | TC-134, TC-142           |
+| `effective_from`       | before slot / equal / after slot                                  | TC-121, TC-126, TC-145   |
+| Medication state       | active / paused / soft-deleted schedule / soft-deleted medication | TC-143, TC-144           |
+| Schedule type          | fixed / interval                                                  | TC-121 to TC-132, TC-146 |
+| Interval end of day    | 23:59 kept / 00:00 dropped                                        | TC-125, TC-129, TC-148   |
+| `last_reconciled_date` | NULL / yesterday / older                                          | TC-137, TC-138, TC-139   |
 
 **Compared with the US-04a sequence diagram (SYD466)**
 
@@ -237,17 +237,28 @@ Jest runs test files that state the expected result, so I can catch broken code 
 
 Throwaway spike on `spike/notifications` (not merged). Emulator API 37, `expo-notifications` 58.1.11, one-shot `date` triggers.
 
-| # | Test | Result |
-|---|---|---|
-| S1 | Create channel, then request permission | Pass: prompt shown, `granted` |
-| S2 | Exact alarm permission | `denied` by default; `granted` after allowing it in settings |
-| S2 | `bestEffort` and `alarmClock`, 60 s, app in foreground | Pass: both on time (0-1 s) |
-| S3 | `alarmClock`, 3 min, reboot, app not opened | Pass: on time, alarm icon shown |
-| S4 | `alarmClock`, 2 min, light Doze (`force-idle light`) | Pass: posted at the target second |
-| - | Deep Doze | Not tested: the emulator stays at `INACTIVE` (no motion sensor); verify on a real device in Phase 4 |
+| #   | Test                                                   | Result                                                                                              |
+| --- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| S1  | Create channel, then request permission                | Pass: prompt shown, `granted`                                                                       |
+| S2  | Exact alarm permission                                 | `denied` by default; `granted` after allowing it in settings                                        |
+| S2  | `bestEffort` and `alarmClock`, 60 s, app in foreground | Pass: both on time (0-1 s)                                                                          |
+| S3  | `alarmClock`, 3 min, reboot, app not opened            | Pass: on time, alarm icon shown                                                                     |
+| S4  | `alarmClock`, 2 min, light Doze (`force-idle light`)   | Pass: posted at the target second                                                                   |
+| -   | Deep Doze                                              | Not tested: the emulator stays at `INACTIVE` (no motion sensor); verify on a real device in Phase 4 |
 
 **Decisions**
 
 - Use `delivery: 'alarmClock'` for reminders. Without the exact alarm permission it falls back to `bestEffort`, so the Today banner must explain that reminders may be late (Step 7).
 - Create the channel before asking for notification permission.
 - Doze tests need `adb shell dumpsys battery unplug` and the screen off first; reset with `deviceidle unforce` and `battery reset`.
+
+## notifications Step 4 - Channel and permission helpers
+
+- Added `src/notifications/channel.js` and `src/notifications/permissions.js` with tests (TC-156 to TC-168).
+- Both modules take `notifications` and `platform` as arguments (DI), so tests use fakes instead of a device. Enum values are written as numbers to avoid importing expo-notifications.
+
+Things to remember:
+
+- Channel settings (importance, visibility) cannot be changed by the app after creation. Only the user can change them. A new importance needs a new channel ID (for example `reminders-v2`).
+- `requestExactAlarmPermissionsAsync` opens the settings screen and returns before the user decides. Re-check status when the app returns to the foreground (Step 7).
+- Revoking exact alarm permission can restart the app, so check status on every launch.
