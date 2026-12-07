@@ -5,6 +5,7 @@ import { createScheduleRepository } from "../../repositories/scheduleRepository"
 import { createDoseLogRepository } from "../../repositories/doseLogRepository";
 import { createSettingsRepository } from "../../repositories/settingsRepository";
 import { createMedicationService } from "../medicationService";
+import { createDoseReconciler } from "../doseReconciler";
 import { createScheduleService } from "../scheduleService";
 
 const TZ = "America/Toronto";
@@ -105,5 +106,38 @@ describe("medicationService resync hook", () => {
 
     expect(scheduler.resyncAll).not.toHaveBeenCalled();
     expect(count("medications")).toBe(0);
+  });
+
+  test("TC-214: app wiring (real reconciler, scheduler, and service) works end to end on a database that rejects nested transactions", async () => {
+    const notifications = createFakeNotifications();
+    const doseLogs = createDoseLogRepository(db);
+    const settings = createSettingsRepository(db);
+    const reconciler = createDoseReconciler({
+      db,
+      schedules,
+      doseLogs,
+      settings,
+      newId: () => `log-${++idCounter}`,
+      clock: () => NOW,
+      timeZone: TZ,
+    });
+    const scheduler = createScheduleService({
+      notifications,
+      platform: { OS: "android", Version: 34 },
+      schedules,
+      doseLogs,
+      settings,
+      clock: () => NOW,
+      timeZone: TZ,
+    });
+    const onResyncError = jest.fn();
+    const service = buildService({ reconciler, scheduler, onResyncError });
+
+    const saved = await service.createMedication({ name: "Test med 08:00" }, ["08:00"]);
+
+    expect(saved).toMatchObject({ name: "Test med 08:00" });
+    expect(onResyncError).not.toHaveBeenCalled();
+    expect([...notifications.store.keys()]).toEqual(["dose-08:00"]);
+    expect(await settings.getLastReconciledDate()).toBe("2026-12-01");
   });
 });

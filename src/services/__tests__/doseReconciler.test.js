@@ -310,4 +310,34 @@ describe("doseReconciler", () => {
   test("TC-151: the factory requires a newId function", () => {
     expect(() => createDoseReconciler({ db, schedules, doseLogs, settings })).toThrow("newId is required");
   });
+
+  test("TC-211: reconcile() opens its own transaction once; reconcileInTransaction() opens none", async () => {
+    const spyDb = { ...db, transaction: jest.fn((fn) => db.transaction(fn)) };
+    const spied = buildReconciler({ db: spyDb });
+
+    await spied.reconcile();
+    expect(spyDb.transaction).toHaveBeenCalledTimes(1);
+
+    await spied.reconcileInTransaction();
+    expect(spyDb.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  test("TC-212: reconcileInTransaction() commits and rolls back together with the caller's transaction", async () => {
+    await medService.createMedication({ name: "Aspirin" }, ["08:00"]);
+    await setLast("2026-11-28");
+
+    await expect(
+      db.transaction(async () => {
+        await reconciler.reconcileInTransaction();
+        throw new Error("boom");
+      })
+    ).rejects.toThrow("boom");
+    expect(allLogs()).toEqual([]);
+    expect(await settings.getLastReconciledDate()).toBe("2026-11-28");
+
+    const result = await db.transaction(() => reconciler.reconcileInTransaction());
+    expect(result).toEqual({ from: "2026-11-29", to: "2026-12-01", inserted: 3 });
+    expect(slotsOf(allLogs())).toEqual(["2026-11-29 08:00", "2026-11-30 08:00", "2026-12-01 08:00"]);
+    expect(await settings.getLastReconciledDate()).toBe("2026-12-01");
+  });
 });
