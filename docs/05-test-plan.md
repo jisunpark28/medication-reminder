@@ -134,7 +134,7 @@
 | TC-78 | test adapter transaction | later statement fails | Earlier writes rolled back | All or nothing across statements. |
 | TC-79 | test adapter transaction | awaited async steps | Commit after all steps | Works with `await`. |
 | TC-80 | test adapter transaction | new transaction after a failure | Works | Failure does not block later work. |
-| TC-81 | test adapter transaction | nested call, outer fails | Both rolled back | Nested calls join the outer transaction. |
+| TC-81 | test adapter transaction | transaction started inside another one, outer then fails | Nested call rejects with "cannot start a transaction within a transaction"; outer rolled back | The test adapter rejects nesting like SQLite and expo-sqlite. |
 | TC-82 | Expo adapter | run / get / all | Calls `runAsync`, `getFirstAsync`, `getAllAsync` | Uses a fake `expoDb`. |
 | TC-83 | Expo adapter transaction | successful function | Uses `withTransactionAsync`, returns result | Result is passed back out. |
 | TC-84 | Expo adapter transaction | function throws | Rethrows the error | The caller sees the failure. |
@@ -230,9 +230,9 @@
 
 | ID | Area | Input | Expected | Description |
 |----|------|-------|----------|-------------|
-| TC-152 | hook order | create, update, pause, and delete with a reconciler | `reconcile()` is called, then the write | Past days are filled before the medication is changed. |
+| TC-152 | hook order | create, update, pause, and delete with a reconciler | `reconcileInTransaction()` is called, then the write | Past days are filled before the medication is changed. |
 | TC-153 | hook rollback | real reconciler, then a schedule insert throws | Missed logs and `last_reconciled_date` rolled back, existing medication kept | A failed mutation also undoes the reconcile, because they share one transaction. |
-| TC-154 | hook abort | `reconcile()` throws | No medication or schedule row | A failed reconcile aborts the mutation. |
+| TC-154 | hook abort | `reconcileInTransaction()` throws | No medication or schedule row | A failed reconcile aborts the mutation. |
 | TC-155 | hook validation | bad name, unknown field, non-boolean `isActive`; then a missing id | Reconcile is not called; then it is called once | Checks that run before the transaction leave the database alone. Checks inside it still start with reconcile. |
 
 ### Notifications - channel
@@ -306,3 +306,13 @@
 | TC-207 | runStartupSync | Reconciler and scheduler succeed | `reconcile` then `resyncAll`; the resync result is returned | Past days are filled before alarms are rebuilt. |
 | TC-208 | runStartupSync | `reconcile` rejects | `onError('reconcile', error)`; `resyncAll` still runs | A reconcile failure does not leave the phone without alarms. |
 | TC-209 | runStartupSync | `resyncAll` rejects | `onError('resync', error)`; resolves to `null`, no throw | App start never crashes because of alarms. |
+
+### Services - transactions
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-210 | test adapter transaction | Nested transaction rejects, then a new transaction starts | The next transaction commits normally; no transaction is left open | A rejected nesting attempt does not poison the connection. |
+| TC-211 | doseReconciler | Count `db.transaction` calls for `reconcile()` and `reconcileInTransaction()` | `reconcile()` opens exactly one; `reconcileInTransaction()` opens none | Only the app-start entry point owns a transaction. |
+| TC-212 | doseReconciler | `reconcileInTransaction()` inside a caller transaction that throws, then one that commits | Throw: no logs, date unchanged. Commit: 3 missed logs and the date moves to yesterday | Reconcile commits or rolls back together with the caller. |
+| TC-213 | medicationService hook | Real reconciler on the strict adapter; create, update, pause, delete | All resolve; the new medication and 3 missed logs commit together | Regression for "cannot start a transaction within a transaction". |
+| TC-214 | medicationService hook | App wiring (real reconciler, scheduler, service) on the strict adapter; create | Resolves; `dose-08:00` on the device; `onResyncError` not called; date is yesterday | The device flow works end to end. |
