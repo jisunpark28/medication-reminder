@@ -262,3 +262,24 @@ Things to remember:
 - Channel settings (importance, visibility) cannot be changed by the app after creation. Only the user can change them. A new importance needs a new channel ID (for example `reminders-v2`).
 - `requestExactAlarmPermissionsAsync` opens the settings screen and returns before the user decides. Re-check status when the app returns to the foreground (Step 7).
 - Revoking exact alarm permission can restart the app, so check status on every launch.
+
+## notifications Step 5 - Alarm plan (pure function)
+
+- Added `src/domain/alarmPlan.js`: `buildAlarmPlan` turns active schedule rows and today's logs into a list of alarms. It has no expo import, no database, and takes `now` and `timeZone` as arguments (TC-169 to TC-190).
+- Daily alarms are grouped per unique time as `dose-HH:MM` (fixed times and interval dose 1). Later interval doses become one-shots `dose-{medicationId}-{date}-{index}`, planned only after the previous dose is logged.
+- It reuses `buildSlotsForDate`, so the Effective-From Rule, the 23:59 cut-off and DST handling match Today and reconciliation. A one-shot must be strictly after `now`.
+- Lock-screen privacy: the title is always generic and the body is generic unless `showMedNames` is on (`show_med_name_on_lock_screen`, default off). Every alarm uses the `reminders` channel and `delivery: 'alarmClock'`.
+- Next (Step 6): a sync step that diffs this plan against the scheduled notifications and calls expo-notifications.
+
+**One function for one or many items**
+
+- `buildBody(entries, showMedNames)` always takes an array. Daily alarms pass every medication at that time; one-shots wrap a single schedule as `[schedule]`.
+- One function and one code path for both cases, so there is no second version to keep in sync. Passing the object itself would break `[...entries]` and `.map` when names are shown.
+- In C terms: a function that takes `const Entry *entries, int count`, called with `&one, 1` for a single item.
+
+**filter + map chain**
+
+- `filter` keeps every item whose callback returns `true` and returns a new array (`[]` if none match). It is not `find`, which returns only the first match.
+- `map` turns each remaining item into one new value; the count stays the same.
+- `slots.filter((s) => a && b && c && d).map((s) => toAlarm(s))` is the same as a C `for` loop with `if (a && b && c && d) result[n++] = toAlarm(s);`.
+- Both return new arrays and leave the input unchanged, which keeps the function pure. Wrap a returned object literal in parentheses: `(s) => ({ ... })`.
