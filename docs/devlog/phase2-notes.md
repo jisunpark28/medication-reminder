@@ -334,3 +334,17 @@ Things to remember:
 - Tests: 25 suites, 243 tests (TC-156 to TC-242, plus earlier cases), all passing with `npm test`. Step 7 device tests 1-5 passed on the emulator.
 - Deferred: Today screen and navigation (real routing for a reminder tap, banner placement, and the overdue banner), resync after each dose log, reconcile when the app stays open past midnight, and the first-save permission prompt (`notificationPermissionAskedAt`) go to `feat/phase2-checkin-history`. Settings screen banners go to `feat/phase2-medications-ui`.
 - Next branches: `feat/phase2-medications-ui` (tab navigation, medication list and form, Settings banners), then `feat/phase2-checkin-history`.
+
+## medications-ui Step 1 - expo-router root layout
+
+- Switched to expo-router (`"main": "expo-router/entry"`); `App.js` and the root `index.js` were removed. Start-up runs once in `app/_layout.js`, and screens read the result through `src/bootstrap/startupContext.js` (`useStartup()`).
+
+**Folder rule: `app/` vs `src/`**
+
+- Every file in `app/` is a screen with its own route (`app/index.js` is `/`), like `app.get("/", ...)` in Express, but the file name picks the route.
+- Helpers that are not screens (services, hooks, context, pure logic) live in `src/`, so expo-router never treats them as routes.
+
+**`<Stack />` in C terms**
+
+- Stack keeps screens like a pile of cards: opening a screen pushes it on top, and Back pops the top card, just like push/pop on a C stack.
+- Stack adds a header bar automatically, which is why the temporary home screen shows an "index" title.
