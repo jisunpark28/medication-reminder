@@ -173,4 +173,73 @@ describe("createExpoAdapter", () => {
       })
     ).rejects.toThrow("boom");
   });
+
+  // Like expo-sqlite: a second transaction started while one is open throws.
+  function strictExpoDb() {
+    let open = false;
+    return {
+      withTransactionAsync: jest.fn(async (task) => {
+        if (open) {
+          throw new Error("cannot start a transaction within a transaction");
+        }
+        open = true;
+        try {
+          await task();
+        } finally {
+          open = false;
+        }
+      }),
+    };
+  }
+  const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  test("TC-215: transactions started at the same time run one after the other, in call order", async () => {
+    const db = createExpoAdapter(strictExpoDb());
+    const order = [];
+
+    const first = db.transaction(async () => {
+      order.push("a start");
+      await pause();
+      order.push("a end");
+      return "a";
+    });
+    const second = db.transaction(async () => {
+      order.push("b start");
+      return "b";
+    });
+
+    expect(await Promise.all([first, second])).toEqual(["a", "b"]);
+    expect(order).toEqual(["a start", "a end", "b start"]);
+  });
+
+  test("TC-216: a failed transaction does not block the ones queued behind it", async () => {
+    const db = createExpoAdapter(strictExpoDb());
+
+    const first = db.transaction(async () => {
+      await pause();
+      throw new Error("boom");
+    });
+    const second = db.transaction(async () => "b");
+
+    await expect(first).rejects.toThrow("boom");
+    expect(await second).toBe("b");
+  });
+
+  test("TC-217: a transaction nested inside another fails with a timeout instead of hanging, and the queue recovers", async () => {
+    jest.useFakeTimers();
+    try {
+      const db = createExpoAdapter(strictExpoDb(), { queueTimeoutMs: 1000 });
+
+      const outer = db.transaction(async () => {
+        await db.transaction(async () => {});
+      });
+      const outcome = expect(outer).rejects.toThrow(/Timed out after 1000 ms/);
+      await jest.advanceTimersByTimeAsync(1000);
+      await outcome;
+
+      await expect(db.transaction(async () => "ok")).resolves.toBe("ok");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
