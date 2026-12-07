@@ -30,6 +30,7 @@ export function useAppStartup() {
   const [syncStatus, setSyncStatus] = useState("Alarm sync: waiting for DB...");
   const [permissionStatus, setPermissionStatus] = useState(null);
   const [openedFrom, setOpenedFrom] = useState(null);
+  const [medicationService, setMedicationService] = useState(null);
   const runtimeRef = useRef(null);
 
   useEffect(() => {
@@ -58,13 +59,16 @@ export function useAppStartup() {
         if (active) {
           setDbStatus(`DB ready (user_version: ${row?.user_version ?? 0})`);
         }
-        const { reconciler, scheduler, permissions } = createAppServices({
+        const { reconciler, scheduler, permissions, medicationService: service } = createAppServices({
           db: createExpoAdapter(db),
           notifications: Notifications,
           platform: Platform,
           newId: () => uuid.v4(),
           timeZone: DEVICE_ZONE,
         });
+        if (active) {
+          setMedicationService(service);
+        }
         const runtime = createAppRuntime({
           reconciler,
           scheduler,
@@ -109,5 +113,7 @@ export function useAppStartup() {
     openedFrom,
     onBannerAction,
     timeZone: DEVICE_ZONE,
+    // null until the database is open; screens wait for it before reading data.
+    medicationService,
   };
 }

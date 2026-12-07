@@ -14,6 +14,8 @@ export default function RootLayout() {
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        <Stack.Screen name="medication/new" options={{ title: "Add Medication" }} />
+        <Stack.Screen name="medication/[id]" options={{ title: "Edit Medication" }} />
       </Stack>
     </StartupProvider>
   );

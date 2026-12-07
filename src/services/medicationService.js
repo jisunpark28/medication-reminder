@@ -162,6 +162,21 @@ export function createMedicationService({
 
   return {
     /**
+     * Medications for the Medications list: every medication that is not
+     * deleted (paused ones included), by name, each with its `schedules`
+     * array (schedule rows that are not deleted, by time).
+     * @returns {Promise<object[]>}
+     */
+    async listMedications() {
+      const rows = await medications.listActive();
+      const result = [];
+      for (const medication of rows) {
+        result.push({ ...medication, schedules: await schedules.listByMedication(medication.id) });
+      }
+      return result;
+    },
+
+    /**
      * Save a medication and its schedule rows (fixed: one per time; interval:
      * one anchor row). effective_from is now.
      * @param {{ name: string, form?: string, dosage?: string|null,
