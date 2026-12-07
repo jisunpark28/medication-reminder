@@ -257,3 +257,29 @@
 | TC-166 | getReminderPermissionStatus | Android 31+, `getExactAlarmPermissionsAsync` is undefined | exactAlarm is `not-required` and no throw | The helper tolerates an older or incomplete notifications module. |
 | TC-167 | getReminderPermissionStatus | Notification status `undetermined` / `granted` / `denied` | Mapped to the same three strings | Status values stay in a small, documented set. |
 | TC-168 | requestExactAlarmPermission | Android API 30 | `requestExactAlarmPermissionsAsync` is not called; exactAlarm stays `not-required` | The request is skipped when exact alarms are not required. |
+### Notifications - alarm plan
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-169 | buildAlarmPlan | No schedules | Empty plan | Nothing to remind about means nothing to schedule. |
+| TC-170 | buildAlarmPlan | One fixed medication at 08:00 | One `daily` alarm `dose-08:00`, title "Medication reminder", channel `reminders`, delivery `alarmClock`, trigger daily 08:00, `data.medicationIds` | Fixes the shape that the sync step passes to expo-notifications. |
+| TC-171 | buildAlarmPlan | Two medications at 08:00 and one at 20:00 | Two alarms (`dose-08:00`, `dose-20:00`) sorted by time; names sorted inside the body | Medications that share a time share one grouped alarm. |
+| TC-172 | buildAlarmPlan | Interval medication with a fixed medication at the same time | Only dose 1 time `dose-08:00`, shared with the fixed medication; no daily alarm for doses 2+ | Interval doses 2+ are never daily alarms. |
+| TC-173 | buildAlarmPlan | `showMedNames` off (default) / on | Generic body "Time to take your medication." / body lists names and dosage; title generic in both | Lock-screen text is generic unless `show_med_name_on_lock_screen` is on. |
+| TC-174 | buildAlarmPlan | Times 00:00 and 23:59 | Triggers hour 0 minute 0 / hour 23 minute 59; ids `dose-00:00`, `dose-23:59` | Boundary values of the day. |
+| TC-175 | buildAlarmPlan | Default channel / `channelId` override | All alarms use `reminders` and `alarmClock` / the override | Every alarm is delivered as an exact alarm on the reminder channel. |
+| TC-176 | buildAlarmPlan | Time `8:00`; `now` undefined, 'now', NaN, invalid Date; missing or empty `timeZone` | Throw (Invalid time key / Invalid now / timeZone is required) | Bad input fails loudly instead of scheduling a wrong alarm. |
+| TC-177 | buildIntervalOneShots | Dose 1 taken at 08:10, interval 360, now 08:15 | One one-shot `dose-m-2-2026-12-01-2` at 14:10 | A taken dose chains from `taken_at` + interval. |
+| TC-178 | buildIntervalOneShots | Dose 1 skipped (due 08:00), interval 360 | One-shot at 14:00 | A skipped dose chains from its due time + interval. |
+| TC-179 | buildIntervalOneShots | Dose 1 not logged | No one-shot | Later doses stay pending until the previous dose is logged. |
+| TC-180 | buildIntervalOneShots | Doses 1-2 logged; then all 3 logged | Only dose 3 at 20:00; then none | Only the next unlogged dose gets a one-shot. |
+| TC-181 | buildIntervalOneShots | now = due - 1 ms / due / due + 1 ms | Kept / dropped / dropped | A reminder must be strictly in the future. |
+| TC-182 | buildIntervalOneShots | Next dose due 23:59 / 00:00 | Kept at 23:59 / dropped | End-of-day rule matches Today and reconciliation. |
+| TC-183 | buildIntervalOneShots | `effective_from` after dose 1 / equal to dose 1 | None / one-shot kept | Effective-From Rule: the day is skipped when dose 1 is earlier. |
+| TC-184 | buildIntervalOneShots | Fixed schedule; logs of another medication or another date | No one-shots | Only the schedule's own logs for today count. |
+| TC-185 | buildIntervalOneShots | now 22:30 Toronto (already the next day in UTC) | Id and trigger use the local date 2026-12-01 | The injected time zone decides what today is. |
+| TC-186 | buildIntervalOneShots | `showMedNames` off / on | Generic body / "Time to take: Tylenol 500 mg" | One-shots follow the same lock-screen rule as daily alarms. |
+| TC-187 | buildIntervalOneShots | Spring-forward day, dose 1 taken 01:30, interval 60 | Trigger = taken_at + 60 minutes = 03:30 local | Due times are absolute instants, so DST is handled. |
+| TC-188 | buildAlarmPlan | Fixed and interval medications with dose 1 logged | Daily alarms by time, then one-shots by due time; all ids unique | Defines the order and uniqueness the sync step diffs on. |
+| TC-189 | buildAlarmPlan | Frozen input; `now` as Date and as number | No mutation; same result | The plan is a pure function of its arguments. |
+| TC-190 | dailyAlarmId, oneShotAlarmId | `08:00`; `m-2`, 2026-12-01, 3 | `dose-08:00`; `dose-m-2-2026-12-01-3` | Identifier formats from the architecture doc. |
