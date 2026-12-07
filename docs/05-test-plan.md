@@ -316,3 +316,66 @@
 | TC-212 | doseReconciler | `reconcileInTransaction()` inside a caller transaction that throws, then one that commits | Throw: no logs, date unchanged. Commit: 3 missed logs and the date moves to yesterday | Reconcile commits or rolls back together with the caller. |
 | TC-213 | medicationService hook | Real reconciler on the strict adapter; create, update, pause, delete | All resolve; the new medication and 3 missed logs commit together | Regression for "cannot start a transaction within a transaction". |
 | TC-214 | medicationService hook | App wiring (real reconciler, scheduler, service) on the strict adapter; create | Resolves; `dose-08:00` on the device; `onResyncError` not called; date is yesterday | The device flow works end to end. |
+
+### DB adapter - transaction queue
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-215 | createExpoAdapter transaction | Two transactions started at the same time on a database that rejects overlap | Both resolve; the second starts after the first ends | App start and a user save cannot collide. |
+| TC-216 | createExpoAdapter transaction | The first queued transaction fails | It rejects; the one behind it still runs | One failure does not block the queue. |
+| TC-217 | createExpoAdapter transaction | A transaction started inside another one (fake timers) | Rejects with "Timed out after N ms ..." instead of hanging; the next transaction works | A nested call fails loudly and the queue recovers. |
+
+### Notifications - permission banner
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-218 | getReminderBanner | Both granted; status `null` or `undefined` | `{ kind: 'none' }` | No banner when healthy or not read yet. |
+| TC-219 | getReminderBanner | Notifications `undetermined` / `denied` | `notifications-off`; action request / open settings | One banner; the prompt can still be shown only when undetermined. |
+| TC-220 | getReminderBanner | Notifications granted, exact alarm `denied` | `exact-alarm-off`, "Exact alarm not allowed. Reminders may arrive late." | Matches the PRD wording. |
+| TC-221 | getReminderBanner | Notifications off and exact alarm denied | Only `notifications-off` | At most one banner, in the UX order. |
+| TC-222 | getReminderBanner | Exact alarm `not-required` | `{ kind: 'none' }` | iOS and Android 11 or lower never show it. |
+
+### Notifications - foreground handler
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-223 | foreground handler | A reminder arrives while the app is open | Banner and list shown, sound on, badge off | Reminders are not hidden while the app is open. |
+| TC-224 | installForegroundHandler | Install with a fake notifications module | `setNotificationHandler` called once with the handler | The handler is registered exactly once. |
+
+### Notifications - notification tap
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-225 | notification open handler | Tap on a `dose-` reminder with `medicationIds` | `onOpenToday({ target: 'today', medicationIds })` once | A tap opens Today for the right medications. |
+| TC-226 | notification open handler | Foreign id, non-default action, `null`, `{}`; missing or bad `medicationIds` | Ignored; bad ids give `[]` or only the strings | Only our plain taps count; bad data never throws. |
+| TC-227 | attachNotificationOpen | Same tap seen by the listener and the cold-start read | `onOpenToday` once | No double navigation at cold start. |
+| TC-228 | attachNotificationOpen | Cold-start tap, a later tap, then detach | First read and cleared; later tap opens again; none after detach | The cold-start response is consumed once. |
+| TC-229 | attachNotificationOpen | No cold-start tap; the read throws | Nothing opens or is cleared; a warning, no throw | A failed read never breaks app start. |
+
+### App - startup runtime
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-230 | createAppRuntime.start | Normal start | Order: permissions, reconcile, resync; status and result reported | One start path for the app. |
+| TC-231 | createAppRuntime.start | Permission read and reconcile both fail | Both reported to `onError`; resync still runs; start resolves | A failing step never blocks the next one. |
+| TC-232 | createAppRuntime.refresh | Foreground refresh | Permissions read, then resync; no reconcile | Covers returning from the exact-alarm settings screen. |
+| TC-233 | createAppRuntime.refresh | Three calls while one is running | The two waiting calls share one follow-up run; never two resyncs at once | Refreshes never overlap and are not piled up. |
+| TC-234 | createAppRuntime | `refresh` called while `start` is reconciling | Refresh waits until start ends | Startup and foreground work never overlap. |
+| TC-235 | createAppRuntime.refresh | `resyncAll` rejects once | Reported as `resync`; refresh resolves; the next refresh works | A resync failure never breaks the app. |
+| TC-236 | handleBannerAction | `request-notifications`, `request-exact-alarm`, `open-settings` | The matching call, new status reported, then a refresh | Banner buttons do what they say and re-check. |
+| TC-237 | handleBannerAction | Unknown action; `openSettings` rejects | Unknown: nothing. Failure: reported as `action`, refresh still runs | Bad input and failures stay contained. |
+
+### App - foreground return
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-238 | attachAppStateRefresh | `background` then `active`, starting active | No refresh on `background`; one refresh on `active` | Refresh when the user comes back. |
+| TC-239 | attachAppStateRefresh | `active` while active; inactive and background moves | No refresh until a real return to `active` | A permission dialog or a duplicate event does not trigger a refresh. |
+| TC-240 | attachAppStateRefresh | Start in `background`; refresh rejects; detach | First `active` refreshes; failure only logged; detach removes the listener | No leaks and no unhandled rejections. |
+
+### App - wiring
+
+| ID | Area | Input | Expected | Description |
+|---|---|---|---|---|
+| TC-241 | createAppServices + start | Saved medication, device alarms lost | `dose-08:00` is scheduled again; permission status reported; no errors | Start repairs the phone from the database. |
+| TC-242 | createAppServices | `start()` and a user save at the same time on a database that rejects overlapping transactions | Both succeed; one medication; `dose-08:00` scheduled; no errors | Regression for overlapping transactions on a device. |

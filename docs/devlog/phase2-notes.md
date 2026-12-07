@@ -304,3 +304,16 @@ Things to remember:
 - The Jest adapter now throws on nested transactions like expo-sqlite (TC-210 to TC-214).
 - Open risk: two overlapping top-level transactions (startup reconcile and a user tap) could still collide. Serialize them in Step 7.
 - Device check: the TEMP button created a test med; the `dose-HH:MM` alarmClock reminder showed as a heads-up with the generic body, then moved to the notification shade.
+
+## notifications Step 7 - Start-up, permissions banner, foreground and taps
+
+- Moved start-up out of `App.js` into `src/bootstrap/`: `startup.js` (`createAppRuntime`: `start`, `refresh`, `handleBannerAction`, no expo import), `composeApp.js` (builds the services from one DB adapter), `appStateRefresh.js` (refresh when the app returns to the foreground) and `useAppStartup.js` (the thin React hook). `App.js` now shows only the status lines and the banner (TC-215 to TC-242, 243 tests in total).
+- Transactions: `createExpoAdapter` runs top-level transactions one at a time, in call order, so app-start reconcile and a user save cannot hit "cannot start a transaction within a transaction". JavaScript cannot tell a nested call from a concurrent one, so a nested call would wait for its own outer transaction forever; it fails after 10 s with a clear timeout error instead. The Jest adapter still throws on any overlap, so tests catch nesting.
+- Foreground: `setNotificationHandler` shows reminders as banner and list with sound. On Android, `shouldPlaySound: false` also hides the heads-up banner, and the handler overrides the channel sound, so it stays true. The runtime re-reads permissions and runs `resyncAll` each time the app becomes active; overlapping refreshes are merged into one follow-up run.
+- Banner: `getReminderBanner` maps the status to one banner in the UX order: notifications off, then "Exact alarm not allowed. Reminders may arrive late." Platform and API level are already folded into `exactAlarm: not-required`, so the function does not check them again. Notifications denied opens app settings; undetermined asks.
+- Taps: `attachNotificationOpen` listens for a plain tap on a `dose-` reminder and reads the last response at cold start (then clears it). It calls `onOpenToday({ target: 'today', medicationIds })`; for now `App.js` shows "Opened from reminder: ids".
+- Deferred to feat/phase2-checkin-history: the Today screen and navigation (real routing for the tap, the banner placement and the overdue banner), resync after each dose log, reconcile when the app stays open past midnight, and the first-save permission prompt with `notificationPermissionAskedAt`. Settings screen banners come with the Settings screen.
+
+**Queue in C terms**
+
+- A mutex around `BEGIN ... COMMIT`: the second caller blocks until the first releases it. A function that locks the same mutex again while holding it would deadlock, so the timeout turns that mistake into an error.
