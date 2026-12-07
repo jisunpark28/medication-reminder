@@ -43,6 +43,7 @@
 - **Unscheduled Medications:** Save a medication with label details only (name, dosage) and add a schedule later, e.g. a cold medicine kept at home. Requires schema, use case, Today screen, and test plan updates.
 - **Time Zone Change Prompt:** When the device time zone differs from the last saved one (e.g. after travel), ask the user on app open to keep reminders in local time or review their schedules; nothing is changed automatically. Requires a saved last time zone, a reconcile rule for the travel day, and a prompt screen.
 - **Medication Icons:** Let the user pick an icon or color per medication and show it on the Today screen and medication list. Per-medication pictures in the notification itself (Android large icon) are not supported by `expo-notifications` and would need a different notification library; the lock screen still hides them because the channel is PRIVATE. Requires a schema column, form picker, and test plan updates.
+- **Meal Timing Instructions:** Let the user tag each medication with a fixed instruction (`before_meal`, `after_meal`, `with_food`, `empty_stomach`, or `none`) and show it on the Today screen and medication list. Reminders stay time-based, so the user still picks the clock time; the instruction is a label only and is not shown in the notification body. Requires a schema column with a CHECK constraint, form picker, and test plan updates.
 
 ### Out of Scope (Non-Goals)
 
