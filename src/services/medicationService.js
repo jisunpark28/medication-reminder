@@ -83,14 +83,19 @@ function validateMedication(med, times) {
  * runs in ONE transaction, so a failure leaves the database unchanged.
  * Rules live here, SQL lives in the repositories. Callers pass snake_case
  * column names, like the repositories.
- * When a `reconciler` is passed, each mutation first calls reconcile() inside
- * the same transaction, so a failure rolls back both. Alarm resync comes later
- * (feat/phase2-notifications).
+ * When a `reconciler` is passed, each mutation first calls
+ * reconciler.reconcileInTransaction() inside the same transaction, so a failure
+ * rolls back both. It must not open a transaction of its own.
+ * When a `scheduler` is passed, each mutation calls resyncAll() AFTER the
+ * transaction has committed. A resync failure goes to `onResyncError` and never
+ * fails or rolls back the mutation.
  * @param {{ db: ReturnType<import("../db/adapters").createExpoAdapter>,
  *   medications: ReturnType<import("../repositories/medicationRepository").createMedicationRepository>,
  *   schedules: ReturnType<import("../repositories/scheduleRepository").createScheduleRepository>,
  *   newId: () => string, clock?: () => string,
- *   reconciler?: { reconcile: () => Promise<unknown> } }} deps
+ *   reconciler?: { reconcileInTransaction: () => Promise<unknown> },
+ *   scheduler?: { resyncAll: () => Promise<unknown> },
+ *   onResyncError?: (error: unknown) => void }} deps
  *   `newId` makes row ids (the app passes a UUID function); `clock` returns an ISO string.
  */
 export function createMedicationService({
@@ -100,6 +105,8 @@ export function createMedicationService({
   newId,
   clock = () => new Date().toISOString(),
   reconciler,
+  scheduler,
+  onResyncError = (error) => console.warn("Alarm resync failed", error),
 }) {
   if (typeof newId !== "function") {
     throw new Error("newId is required");
@@ -107,8 +114,24 @@ export function createMedicationService({
 
   async function maybeReconcile() {
     if (reconciler) {
-      await reconciler.reconcile();
+      await reconciler.reconcileInTransaction();
     }
+  }
+
+  // Alarms are rebuilt from committed data, so this runs outside the transaction.
+  async function resyncAlarms() {
+    if (!scheduler) return;
+    try {
+      await scheduler.resyncAll();
+    } catch (error) {
+      onResyncError(error);
+    }
+  }
+
+  async function mutate(work) {
+    const result = await db.transaction(work);
+    await resyncAlarms();
+    return result;
   }
 
   async function withSchedules(id) {
@@ -150,7 +173,7 @@ export function createMedicationService({
     async createMedication(med, times) {
       assertKnownFields(med ?? {});
       validateMedication(med, times);
-      return db.transaction(async () => {
+      return mutate(async () => {
         await maybeReconcile();
         const now = clock();
         const id = newId();
@@ -178,7 +201,7 @@ export function createMedicationService({
     async updateMedication(id, changes, times) {
       const wanted = changes ?? {};
       assertKnownFields(wanted);
-      return db.transaction(async () => {
+      return mutate(async () => {
         await maybeReconcile();
         const now = clock();
         const current = await requireLive(id);
@@ -256,7 +279,7 @@ export function createMedicationService({
      * @returns {Promise<void>}
      */
     async deleteMedication(id) {
-      await db.transaction(async () => {
+      await mutate(async () => {
         await maybeReconcile();
         const now = clock();
         await requireLive(id);
@@ -277,7 +300,7 @@ export function createMedicationService({
       if (typeof isActive !== "boolean") {
         fail("isActive must be true or false");
       }
-      return db.transaction(async () => {
+      return mutate(async () => {
         await maybeReconcile();
         const now = clock();
         const current = await requireLive(id);

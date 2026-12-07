@@ -203,15 +203,15 @@ Jest runs test files that state the expected result, so I can catch broken code 
 
 **Equivalence partitioning (SFT221)**
 
-| Input | Partitions | Test IDs |
-|-------|------------|----------|
-| Slot time vs now | past / exactly now / future (today) | TC-133, TC-141 |
-| Log state | taken, skipped, missed / unlogged | TC-134, TC-142 |
-| `effective_from` | before slot / equal / after slot | TC-121, TC-126, TC-145 |
-| Medication state | active / paused / soft-deleted schedule / soft-deleted medication | TC-143, TC-144 |
-| Schedule type | fixed / interval | TC-121 to TC-132, TC-146 |
-| Interval end of day | 23:59 kept / 00:00 dropped | TC-125, TC-129, TC-148 |
-| `last_reconciled_date` | NULL / yesterday / older | TC-137, TC-138, TC-139 |
+| Input                  | Partitions                                                        | Test IDs                 |
+| ---------------------- | ----------------------------------------------------------------- | ------------------------ |
+| Slot time vs now       | past / exactly now / future (today)                               | TC-133, TC-141           |
+| Log state              | taken, skipped, missed / unlogged                                 | TC-134, TC-142           |
+| `effective_from`       | before slot / equal / after slot                                  | TC-121, TC-126, TC-145   |
+| Medication state       | active / paused / soft-deleted schedule / soft-deleted medication | TC-143, TC-144           |
+| Schedule type          | fixed / interval                                                  | TC-121 to TC-132, TC-146 |
+| Interval end of day    | 23:59 kept / 00:00 dropped                                        | TC-125, TC-129, TC-148   |
+| `last_reconciled_date` | NULL / yesterday / older                                          | TC-137, TC-138, TC-139   |
 
 **Compared with the US-04a sequence diagram (SYD466)**
 
@@ -227,3 +227,110 @@ Jest runs test files that state the expected result, so I can catch broken code 
 - Built: pure time and reconcile helpers, a DB adapter, four repositories, a transactional medication service, and a DoseReconciler hooked into every medication mutation.
 - Tests: 13 suites, 156 tests (TC-01 to TC-155), all on in-memory SQLite.
 - Deferred: alarm resync (feat/phase2-notifications), check-in and history (feat/phase2-checkin-history), one device check of expo-sqlite and Hermes `Intl`, and time zone travel (v1.1 backlog).
+
+## notifications Step 2 - Dev build and device check
+
+- Built a development client with EAS (free tier) and ran it on the Android Emulator (Medium Phone, API 37, Google Play image).
+- Device check passed: `DB ready (user_version: 1)`, and Hermes `Intl` returned `08:00 / 07:00` for Toronto in July and December. The emulator zone was `America/New_York`, which uses the same offsets and DST rules as Toronto.
+
+## notifications Step 3 - Spike results
+
+Throwaway spike on `spike/notifications` (not merged). Emulator API 37, `expo-notifications` 58.1.11, one-shot `date` triggers.
+
+| #   | Test                                                   | Result                                                                                              |
+| --- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| S1  | Create channel, then request permission                | Pass: prompt shown, `granted`                                                                       |
+| S2  | Exact alarm permission                                 | `denied` by default; `granted` after allowing it in settings                                        |
+| S2  | `bestEffort` and `alarmClock`, 60 s, app in foreground | Pass: both on time (0-1 s)                                                                          |
+| S3  | `alarmClock`, 3 min, reboot, app not opened            | Pass: on time, alarm icon shown                                                                     |
+| S4  | `alarmClock`, 2 min, light Doze (`force-idle light`)   | Pass: posted at the target second                                                                   |
+| -   | Deep Doze                                              | Not tested: the emulator stays at `INACTIVE` (no motion sensor); verify on a real device in Phase 4 |
+
+**Decisions**
+
+- Use `delivery: 'alarmClock'` for reminders. Without the exact alarm permission it falls back to `bestEffort`, so the Today banner must explain that reminders may be late (Step 7).
+- Create the channel before asking for notification permission.
+- Doze tests need `adb shell dumpsys battery unplug` and the screen off first; reset with `deviceidle unforce` and `battery reset`.
+
+## notifications Step 4 - Channel and permission helpers
+
+- Added `src/notifications/channel.js` and `src/notifications/permissions.js` with tests (TC-156 to TC-168).
+- Both modules take `notifications` and `platform` as arguments (DI), so tests use fakes instead of a device. Enum values are written as numbers to avoid importing expo-notifications.
+
+Things to remember:
+
+- Channel settings (importance, visibility) cannot be changed by the app after creation. Only the user can change them. A new importance needs a new channel ID (for example `reminders-v2`).
+- `requestExactAlarmPermissionsAsync` opens the settings screen and returns before the user decides. Re-check status when the app returns to the foreground (Step 7).
+- Revoking exact alarm permission can restart the app, so check status on every launch.
+
+## notifications Step 5 - Alarm plan (pure function)
+
+- Added `src/domain/alarmPlan.js`: `buildAlarmPlan` turns active schedule rows and today's logs into a list of alarms. It has no expo import, no database, and takes `now` and `timeZone` as arguments (TC-169 to TC-190).
+- Daily alarms are grouped per unique time as `dose-HH:MM` (fixed times and interval dose 1). Later interval doses become one-shots `dose-{medicationId}-{date}-{index}`, planned only after the previous dose is logged.
+- It reuses `buildSlotsForDate`, so the Effective-From Rule, the 23:59 cut-off and DST handling match Today and reconciliation. A one-shot must be strictly after `now`.
+- Lock-screen privacy: the title is always generic and the body is generic unless `showMedNames` is on (`show_med_name_on_lock_screen`, default off). Every alarm uses the `reminders` channel and `delivery: 'alarmClock'`.
+- Next (Step 6): a sync step that diffs this plan against the scheduled notifications and calls expo-notifications.
+
+**One function for one or many items**
+
+- `buildBody(entries, showMedNames)` always takes an array. Daily alarms pass every medication at that time; one-shots wrap a single schedule as `[schedule]`.
+- One function and one code path for both cases, so there is no second version to keep in sync. Passing the object itself would break `[...entries]` and `.map` when names are shown.
+- In C terms: a function that takes `const Entry *entries, int count`, called with `&one, 1` for a single item.
+
+**filter + map chain**
+
+- `filter` keeps every item whose callback returns `true` and returns a new array (`[]` if none match). It is not `find`, which returns only the first match.
+- `map` turns each remaining item into one new value; the count stays the same.
+- `slots.filter((s) => a && b && c && d).map((s) => toAlarm(s))` is the same as a C `for` loop with `if (a && b && c && d) result[n++] = toAlarm(s);`.
+- Both return new arrays and leave the input unchanged, which keeps the function pure. Wrap a returned object literal in parentheses: `(s) => ({ ... })`.
+
+## notifications Step 6 - Schedule service
+
+- Added `src/services/scheduleService.js`: `createScheduleService({ notifications, platform, schedules, doseLogs, settings, clock, timeZone })` with `resyncAll()`. It reads the active schedules, today's logs and `show_med_name_on_lock_screen`, builds the plan, and makes the phone's `dose-` notifications match it (TC-191 to TC-209).
+- Diff rule: our ids are the ones that start with `dose-`. An alarm is cancelled when it is not in the plan, and cancelled and scheduled again when its title, body, channel, delivery, trigger or medication ids differ. Unchanged alarms get no call, so a second run does nothing. Other apps' and spike notifications are never touched.
+- Reading back from Android differs from the input: a date trigger reports `value` (not `date`) and `delivery` is always set. The comparison reduces both sides to the same fields. `delivery: 'alarmClock'` sits on the trigger and is kept even without the exact alarm permission (Android falls back at alarm time), so the read-back stays stable.
+- Wiring: `medicationService` takes an optional `scheduler` and calls `resyncAll()` after the transaction commits, never inside it. A resync error goes to `onResyncError` and never fails or rolls back the mutation. `runStartupSync` (reconcile, then resync) runs from `App.js` once the DB is ready. Calls are queued, so two quick mutations cannot schedule the same alarm twice.
+- Deferred: the dose log service does not exist yet, so the "after each dose log" call is added with check-in (feat/phase2-checkin-history). Resync on resume, a foreground notification handler, and the Settings and Today banners come in Step 7.
+
+**Idempotent sync, in C terms**
+
+- Think of `resyncAll` as syncing a directory: list what exists, compare with what should exist, then delete the extras and write only the differences. Running it again finds no differences, so it does nothing.
+- Cancel first, then schedule: a changed alarm briefly does not exist, which is safe because the next resync repairs any failure in between.
+
+**Device bug: nested transaction**
+
+- `medicationService` called `reconciler.reconcile()` inside its own `db.transaction`, so expo-sqlite threw "cannot start a transaction within a transaction". The Jest adapter used to join nested transactions, which hid it.
+- Fix: `reconcile()` owns a transaction (app start); `reconcileInTransaction()` runs inside the caller's transaction (mutations).
+- The Jest adapter now throws on nested transactions like expo-sqlite (TC-210 to TC-214).
+- Open risk: two overlapping top-level transactions (startup reconcile and a user tap) could still collide. Serialize them in Step 7.
+- Device check: the TEMP button created a test med; the `dose-HH:MM` alarmClock reminder showed as a heads-up with the generic body, then moved to the notification shade.
+
+## notifications Step 7 - Start-up, permissions banner, foreground and taps
+
+- Moved start-up out of `App.js` into `src/bootstrap/`: `startup.js` (`createAppRuntime`: `start`, `refresh`, `handleBannerAction`, no expo import), `composeApp.js` (builds the services from one DB adapter), `appStateRefresh.js` (refresh when the app returns to the foreground) and `useAppStartup.js` (the thin React hook). `App.js` now shows only the status lines and the banner (TC-215 to TC-242, 243 tests in total).
+- Transactions: `createExpoAdapter` runs top-level transactions one at a time, in call order, so app-start reconcile and a user save cannot hit "cannot start a transaction within a transaction". JavaScript cannot tell a nested call from a concurrent one, so a nested call would wait for its own outer transaction forever; it fails after 10 s with a clear timeout error instead. The Jest adapter still throws on any overlap, so tests catch nesting.
+- Foreground: `setNotificationHandler` shows reminders as banner and list with sound. On Android, `shouldPlaySound: false` also hides the heads-up banner, and the handler overrides the channel sound, so it stays true. The runtime re-reads permissions and runs `resyncAll` each time the app becomes active; overlapping refreshes are merged into one follow-up run.
+- Banner: `getReminderBanner` maps the status to one banner in the UX order: notifications off, then "Exact alarm not allowed. Reminders may arrive late." Platform and API level are already folded into `exactAlarm: not-required`, so the function does not check them again. Notifications denied opens app settings; undetermined asks.
+- Taps: `attachNotificationOpen` listens for a plain tap on a `dose-` reminder and reads the last response at cold start (then clears it). It calls `onOpenToday({ target: 'today', medicationIds })`; for now `App.js` shows "Opened from reminder: ids".
+- Deferred to feat/phase2-checkin-history: the Today screen and navigation (real routing for the tap, the banner placement and the overdue banner), resync after each dose log, reconcile when the app stays open past midnight, and the first-save permission prompt with `notificationPermissionAskedAt`. Settings screen banners come with the Settings screen.
+
+**Queue in C terms**
+
+- A mutex around `BEGIN ... COMMIT`: the second caller blocks until the first releases it. A function that locks the same mutex again while holding it would deadlock, so the timeout turns that mistake into an error.
+
+## notifications Step 7 - Device tests
+
+- Emulator: Medium Phone, API 37 (Medium_Phone_API_37.0). TEMP test buttons were used, then removed with `git restore`.
+- Test 1: Base screen, no banner when notifications and exact alarms are allowed.
+- Test 2: Exact alarm off shows the yellow banner "Exact alarm not allowed. Reminders may arrive late." "Allow exact alarms" opens settings; turning the permission on and returning hides the banner.
+  - Lesson: the uid mode overrides the package mode. `adb shell appops set <pkg> SCHEDULE_EXACT_ALARM deny` alone does not revoke it. Use `adb shell appops set --uid com.jisunpark.medicationreminder SCHEDULE_EXACT_ALARM deny`, the Settings UI, or `adb shell am start -a android.settings.REQUEST_SCHEDULE_EXACT_ALARM -d package:com.jisunpark.medicationreminder`.
+- Test 3: Notifications off shows the banner "Notifications are off, so reminders will not appear."
+- Test 4: A reminder in the foreground still shows as a heads-up with sound.
+- Test 5: A warm start and a cold start both show "Opened from reminder"; reloading the app does not show it again.
+
+## notifications Step 8 - Branch wrap-up
+
+- Built: Android notification and exact alarm permissions, a pure alarm plan, `ScheduleService.resyncAll()` (idempotent diff of `dose-` alarms, hooked after medication mutations and at start-up), start-up runtime in `src/bootstrap/`, permission banner, foreground handler, and reminder tap handling. The Expo adapter queues top-level transactions.
+- Tests: 25 suites, 243 tests (TC-156 to TC-242, plus earlier cases), all passing with `npm test`. Step 7 device tests 1-5 passed on the emulator.
+- Deferred: Today screen and navigation (real routing for a reminder tap, banner placement, and the overdue banner), resync after each dose log, reconcile when the app stays open past midnight, and the first-save permission prompt (`notificationPermissionAskedAt`) go to `feat/phase2-checkin-history`. Settings screen banners go to `feat/phase2-medications-ui`.
+- Next branches: `feat/phase2-medications-ui` (tab navigation, medication list and form, Settings banners), then `feat/phase2-checkin-history`.

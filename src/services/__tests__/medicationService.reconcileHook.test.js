@@ -70,7 +70,7 @@ describe("medicationService reconcile hook", () => {
     raw.close();
   });
 
-  test("TC-152: each mutation calls reconcile() before it writes, when a reconciler is passed", async () => {
+  test("TC-152: each mutation calls reconcileInTransaction() before it writes, when a reconciler is passed", async () => {
     const order = [];
     const service = buildService({
       medications: {
@@ -89,7 +89,7 @@ describe("medicationService reconcile hook", () => {
         },
       },
       reconciler: {
-        async reconcile() {
+        async reconcileInTransaction() {
           order.push("reconcile");
         },
       },
@@ -133,7 +133,7 @@ describe("medicationService reconcile hook", () => {
   test("TC-154: a reconcile failure aborts the mutation and leaves no new medication row", async () => {
     const failing = buildService({
       reconciler: {
-        async reconcile() {
+        async reconcileInTransaction() {
           throw new Error("boom");
         },
       },
@@ -147,17 +147,36 @@ describe("medicationService reconcile hook", () => {
 
   test("TC-155: validation errors before the transaction do not call reconcile", async () => {
     const saved = await buildService().createMedication({ name: "Aspirin" }, ["08:00"]);
-    const reconciler = { reconcile: jest.fn(async () => {}) };
+    const reconciler = { reconcileInTransaction: jest.fn(async () => {}) };
     const service = buildService({ reconciler });
 
     await expect(service.createMedication({ name: " " }, ["08:00"])).rejects.toThrow("Name is required");
     await expect(service.updateMedication(saved.id, { is_active: 0 })).rejects.toThrow("Unknown field");
     await expect(service.setMedicationActive(saved.id, 1)).rejects.toThrow("true or false");
-    expect(reconciler.reconcile).not.toHaveBeenCalled();
+    expect(reconciler.reconcileInTransaction).not.toHaveBeenCalled();
 
     // requireLive and updateMedication's later checks run inside the transaction,
     // so they do call reconcile first; a throw then rolls the reconcile back.
     await expect(service.updateMedication("nope", { name: "A" })).rejects.toThrow("Medication not found");
-    expect(reconciler.reconcile).toHaveBeenCalledTimes(1);
+    expect(reconciler.reconcileInTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  test("TC-213: with a real reconciler, create, update, pause, and delete all succeed, and missed logs commit with the mutation", async () => {
+    await seedPastMedication();
+    const service = buildService({ reconciler: buildReconciler() });
+
+    const vitamin = await service.createMedication({ name: "Vitamin" }, ["09:00"]);
+    expect(count("medications")).toBe(2);
+    expect(allLogs().map((log) => `${log.scheduled_date} ${log.scheduled_time}`)).toEqual([
+      "2026-11-29 08:00",
+      "2026-11-30 08:00",
+      "2026-12-01 08:00",
+    ]);
+    expect(await settings.getLastReconciledDate()).toBe("2026-12-01");
+
+    await service.updateMedication(vitamin.id, { name: "Vitamin D" }, ["10:00"]);
+    await service.setMedicationActive(vitamin.id, false);
+    await service.deleteMedication(vitamin.id);
+    expect(count("medications")).toBe(2);
   });
 });
