@@ -317,3 +317,20 @@ Things to remember:
 **Queue in C terms**
 
 - A mutex around `BEGIN ... COMMIT`: the second caller blocks until the first releases it. A function that locks the same mutex again while holding it would deadlock, so the timeout turns that mistake into an error.
+
+## notifications Step 7 - Device tests
+
+- Emulator: Medium Phone, API 37 (Medium_Phone_API_37.0). TEMP test buttons were used, then removed with `git restore`.
+- Test 1: Base screen, no banner when notifications and exact alarms are allowed.
+- Test 2: Exact alarm off shows the yellow banner "Exact alarm not allowed. Reminders may arrive late." "Allow exact alarms" opens settings; turning the permission on and returning hides the banner.
+  - Lesson: the uid mode overrides the package mode. `adb shell appops set <pkg> SCHEDULE_EXACT_ALARM deny` alone does not revoke it. Use `adb shell appops set --uid com.jisunpark.medicationreminder SCHEDULE_EXACT_ALARM deny`, the Settings UI, or `adb shell am start -a android.settings.REQUEST_SCHEDULE_EXACT_ALARM -d package:com.jisunpark.medicationreminder`.
+- Test 3: Notifications off shows the banner "Notifications are off, so reminders will not appear."
+- Test 4: A reminder in the foreground still shows as a heads-up with sound.
+- Test 5: A warm start and a cold start both show "Opened from reminder"; reloading the app does not show it again.
+
+## notifications Step 8 - Branch wrap-up
+
+- Built: Android notification and exact alarm permissions, a pure alarm plan, `ScheduleService.resyncAll()` (idempotent diff of `dose-` alarms, hooked after medication mutations and at start-up), start-up runtime in `src/bootstrap/`, permission banner, foreground handler, and reminder tap handling. The Expo adapter queues top-level transactions.
+- Tests: 25 suites, 243 tests (TC-156 to TC-242, plus earlier cases), all passing with `npm test`. Step 7 device tests 1-5 passed on the emulator.
+- Deferred: Today screen and navigation (real routing for a reminder tap, banner placement, and the overdue banner), resync after each dose log, reconcile when the app stays open past midnight, and the first-save permission prompt (`notificationPermissionAskedAt`) go to `feat/phase2-checkin-history`. Settings screen banners go to `feat/phase2-medications-ui`.
+- Next branches: `feat/phase2-medications-ui` (tab navigation, medication list and form, Settings banners), then `feat/phase2-checkin-history`.

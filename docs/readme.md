@@ -29,10 +29,15 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `src/services/medicationService.js` - Medication and schedule CRUD in one transaction, with schedule rules _(Completed)_
 - `src/services/doseReconciler.js` - Marks past unlogged dose slots as missed, using time helpers and repositories _(Completed)_
 
-**`feat/phase2-notifications`** _(In Progress)_
+**`feat/phase2-notifications`** _(In Review)_
 
-- `app.json` - Notification channels and Android permissions _(Planned)_
-- `src/services/scheduleService.js` - Schedules reminders and re-syncs all alarms _(Planned)_
+- `app.json` - Android notification and exact alarm permissions, plus the expo-notifications plugin _(Completed)_
+- `src/domain/alarmPlan.js` - Pure alarm plan for daily and interval reminders _(Completed)_
+- `src/services/scheduleService.js` and `startupSync.js` - Diffs and re-syncs `dose-` alarms; start-up reconcile then resync _(Completed)_
+- `src/notifications/` - Channel, permissions, foreground handler, permission banner, and reminder tap handling _(Completed)_
+- `src/bootstrap/` - Testable start-up runtime and foreground refresh _(Completed)_
+- `src/db/adapters.js` - Expo adapter queues top-level transactions _(Completed)_
+- `docs/05-test-plan.md` - Notification and start-up test cases TC-156 to TC-242 _(Completed)_
 
 **`feat/phase2-medications-ui`** _(Planned)_
 
