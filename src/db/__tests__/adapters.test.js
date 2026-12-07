@@ -98,18 +98,33 @@ describe("createSqliteTestAdapter", () => {
     expect(count()).toBe(1);
   });
 
-  test("TC-81: a nested transaction joins the outer one, so an outer failure rolls back both", async () => {
+  test("TC-81: a transaction started inside another one throws, like SQLite, and the outer one rolls back", async () => {
     await expect(
       db.transaction(async () => {
         await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
         await db.transaction(async () => {
           await db.run("INSERT INTO t (v) VALUES (?)", ["b"]);
         });
-        throw new Error("boom");
       })
-    ).rejects.toThrow("boom");
+    ).rejects.toThrow("cannot start a transaction within a transaction");
 
     expect(count()).toBe(0);
+    expect(raw.inTransaction).toBe(false);
+  });
+
+  test("TC-210: after a rejected nested transaction, the next transaction starts and commits normally", async () => {
+    await expect(
+      db.transaction(async () => {
+        await db.transaction(async () => {});
+      })
+    ).rejects.toThrow("cannot start a transaction within a transaction");
+
+    await db.transaction(async () => {
+      await db.run("INSERT INTO t (v) VALUES (?)", ["a"]);
+    });
+
+    expect(count()).toBe(1);
+    expect(raw.inTransaction).toBe(false);
   });
 });
 

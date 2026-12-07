@@ -3,7 +3,8 @@
  *   run(sql, params)  -> Promise<{ changes, lastInsertRowId }>
  *   get(sql, params)  -> Promise<row | null>   (first row)
  *   all(sql, params)  -> Promise<row[]>
- *   transaction(fn)   -> Promise<result of fn>  (COMMIT on success, ROLLBACK on error)
+ *   transaction(fn)   -> Promise<result of fn>  (COMMIT on success, ROLLBACK on error;
+ *                        never call it inside another transaction)
  * This file imports nothing, so Jest can load it without expo-sqlite.
  */
 
@@ -36,8 +37,10 @@ export function createExpoAdapter(expoDb) {
 /**
  * Wrap a better-sqlite3 Database with async methods, for Jest only.
  * better-sqlite3's db.transaction() cannot take async functions, so the
- * transaction uses explicit BEGIN / COMMIT / ROLLBACK. A nested call joins
- * the outer transaction.
+ * transaction uses explicit BEGIN / COMMIT / ROLLBACK. Like SQLite and
+ * expo-sqlite, a transaction started inside another one throws
+ * ("cannot start a transaction within a transaction"), so code that nests
+ * fails in Jest and not only on a device.
  * @param {import("better-sqlite3").Database} betterDb
  */
 export function createSqliteTestAdapter(betterDb) {
@@ -58,7 +61,7 @@ export function createSqliteTestAdapter(betterDb) {
     },
     async transaction(fn) {
       if (depth > 0) {
-        return fn();
+        throw new Error("cannot start a transaction within a transaction");
       }
       betterDb.exec("BEGIN");
       depth = 1;
