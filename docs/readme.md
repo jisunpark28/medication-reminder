@@ -34,6 +34,11 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `app.json` - Notification channels and Android permissions _(Planned)_
 - `src/services/scheduleService.js` - Schedules reminders and re-syncs all alarms _(Planned)_
 
+**`feat/phase2-medications-ui`** _(Planned)_
+
+- `app/` - Tab navigation, Medications list, and add/edit Medication form _(Planned)_
+- `app/` - Settings screen with notification and exact alarm permission banners _(Planned)_
+
 **`feat/phase2-checkin-history`** _(Planned)_
 
 - `app/` - Today check-in with Undo, next interval alarm, and History screens _(Planned)_
