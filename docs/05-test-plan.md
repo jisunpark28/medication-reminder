@@ -283,3 +283,26 @@
 | TC-188 | buildAlarmPlan | Fixed and interval medications with dose 1 logged | Daily alarms by time, then one-shots by due time; all ids unique | Defines the order and uniqueness the sync step diffs on. |
 | TC-189 | buildAlarmPlan | Frozen input; `now` as Date and as number | No mutation; same result | The plan is a pure function of its arguments. |
 | TC-190 | dailyAlarmId, oneShotAlarmId | `08:00`; `m-2`, 2026-12-01, 3 | `dose-08:00`; `dose-m-2-2026-12-01-3` | Identifier formats from the architecture doc. |
+### Notifications - schedule service
+
+| ID | Area | Input | Expected | Description |
+|----|------|-------|----------|-------------|
+| TC-191 | resyncAll | Empty plan; stale `dose-08:00` and one-shot on the device | Both cancelled, nothing scheduled, channel not touched | Alarms of deleted or paused medications do not stay on the phone. |
+| TC-192 | resyncAll | One fixed medication, nothing on the device | One `scheduleNotificationAsync` with identifier, title, body, `data.medicationIds`, trigger `daily` + `channelId` + `delivery: 'alarmClock'`; channel set first | Maps the plan to the expo-notifications request shape. |
+| TC-193 | resyncAll | Run twice with the same data | Second run has no cancel, schedule or channel call; all ids reported as unchanged | Idempotent: restarting the app does no work. |
+| TC-194 | resyncAll | Time changed 08:00 to 09:30 | `dose-08:00` cancelled, `dose-09:30` scheduled | A moved reminder replaces the old one. |
+| TC-195 | resyncAll | Dosage edited with names shown; second medication added at the same time | Same identifier cancelled and scheduled again; body and `medicationIds` updated | Compare title, body, channel, delivery, trigger and medication ids, not just the identifier. |
+| TC-196 | resyncAll | Foreign ids (`reminder-legacy`, `spike-S2`, `dosage-note`) next to a stale `dose-07:00` | Only `dose-07:00` cancelled | Only identifiers that start with `dose-` belong to us. |
+| TC-197 | resyncAll | `show_med_name_on_lock_screen` 0, then 1, then 0 | Body generic, then names and dosage, then generic again | The setting is read on every run and passed to the plan. |
+| TC-198 | resyncAll | Interval medication, dose 1 taken 08:10, interval 360 | One-shot `dose-{id}-{date}-2` scheduled with a `date` trigger at 14:10; `dose-08:00` unchanged | Logging a dose adds the next interval reminder. |
+| TC-199 | resyncAll | Dose 2 logged at 14:12 | Dose 2 one-shot cancelled, dose 3 one-shot scheduled at 20:12 | The one-shot moves on with each logged dose. |
+| TC-200 | resyncAll | Platform is iOS | `skipped: true`; no read, cancel or schedule call | Alarms and channels are Android only in v1.0. |
+| TC-201 | resyncAll | Two calls started at once | One schedule call; second call reports the alarm as unchanged | Calls are queued, so an alarm is never scheduled twice. |
+| TC-202 | resyncAll | `scheduleNotificationAsync` rejects once | `resyncAll` rejects; the next run schedules the alarm | The service reports failure and the next resync repairs it. |
+| TC-203 | medicationService hook | Create with a scheduler | `resyncAll` called once, after COMMIT, not in a transaction, rows already visible | Alarms are built from committed data. |
+| TC-204 | medicationService hook | Create, pause, resume, change time, delete with a real scheduler | Device alarms: `dose-08:00`, none, `dose-08:00`, `dose-09:00`, none | Every mutation keeps the phone in step with the database. |
+| TC-205 | medicationService hook | `resyncAll` rejects | Mutation resolves with its rows saved; `onResyncError` called once with the error | A resync failure never fails or rolls back the mutation. |
+| TC-206 | medicationService hook | Blank name; delete of a missing id | Reject; `resyncAll` not called; nothing saved | A failed mutation does not trigger a resync. |
+| TC-207 | runStartupSync | Reconciler and scheduler succeed | `reconcile` then `resyncAll`; the resync result is returned | Past days are filled before alarms are rebuilt. |
+| TC-208 | runStartupSync | `reconcile` rejects | `onError('reconcile', error)`; `resyncAll` still runs | A reconcile failure does not leave the phone without alarms. |
+| TC-209 | runStartupSync | `resyncAll` rejects | `onError('resync', error)`; resolves to `null`, no throw | App start never crashes because of alarms. |
