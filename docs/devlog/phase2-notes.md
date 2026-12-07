@@ -283,3 +283,15 @@ Things to remember:
 - `map` turns each remaining item into one new value; the count stays the same.
 - `slots.filter((s) => a && b && c && d).map((s) => toAlarm(s))` is the same as a C `for` loop with `if (a && b && c && d) result[n++] = toAlarm(s);`.
 - Both return new arrays and leave the input unchanged, which keeps the function pure. Wrap a returned object literal in parentheses: `(s) => ({ ... })`.
+## notifications Step 6 - Schedule service
+
+- Added `src/services/scheduleService.js`: `createScheduleService({ notifications, platform, schedules, doseLogs, settings, clock, timeZone })` with `resyncAll()`. It reads the active schedules, today's logs and `show_med_name_on_lock_screen`, builds the plan, and makes the phone's `dose-` notifications match it (TC-191 to TC-209).
+- Diff rule: our ids are the ones that start with `dose-`. An alarm is cancelled when it is not in the plan, and cancelled and scheduled again when its title, body, channel, delivery, trigger or medication ids differ. Unchanged alarms get no call, so a second run does nothing. Other apps' and spike notifications are never touched.
+- Reading back from Android differs from the input: a date trigger reports `value` (not `date`) and `delivery` is always set. The comparison reduces both sides to the same fields. `delivery: 'alarmClock'` sits on the trigger and is kept even without the exact alarm permission (Android falls back at alarm time), so the read-back stays stable.
+- Wiring: `medicationService` takes an optional `scheduler` and calls `resyncAll()` after the transaction commits, never inside it. A resync error goes to `onResyncError` and never fails or rolls back the mutation. `runStartupSync` (reconcile, then resync) runs from `App.js` once the DB is ready. Calls are queued, so two quick mutations cannot schedule the same alarm twice.
+- Deferred: the dose log service does not exist yet, so the "after each dose log" call is added with check-in (feat/phase2-checkin-history). Resync on resume, a foreground notification handler, and the Settings and Today banners come in Step 7.
+
+**Idempotent sync, in C terms**
+
+- Think of `resyncAll` as syncing a directory: list what exists, compare with what should exist, then delete the extras and write only the differences. Running it again finds no differences, so it does nothing.
+- Cancel first, then schedule: a changed alarm briefly does not exist, which is safe because the next resync repairs any failure in between.
