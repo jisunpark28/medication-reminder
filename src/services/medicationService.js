@@ -83,8 +83,9 @@ function validateMedication(med, times) {
  * runs in ONE transaction, so a failure leaves the database unchanged.
  * Rules live here, SQL lives in the repositories. Callers pass snake_case
  * column names, like the repositories.
- * When a `reconciler` is passed, each mutation first calls reconcile() inside
- * the same transaction, so a failure rolls back both.
+ * When a `reconciler` is passed, each mutation first calls
+ * reconciler.reconcileInTransaction() inside the same transaction, so a failure
+ * rolls back both. It must not open a transaction of its own.
  * When a `scheduler` is passed, each mutation calls resyncAll() AFTER the
  * transaction has committed. A resync failure goes to `onResyncError` and never
  * fails or rolls back the mutation.
@@ -92,7 +93,7 @@ function validateMedication(med, times) {
  *   medications: ReturnType<import("../repositories/medicationRepository").createMedicationRepository>,
  *   schedules: ReturnType<import("../repositories/scheduleRepository").createScheduleRepository>,
  *   newId: () => string, clock?: () => string,
- *   reconciler?: { reconcile: () => Promise<unknown> },
+ *   reconciler?: { reconcileInTransaction: () => Promise<unknown> },
  *   scheduler?: { resyncAll: () => Promise<unknown> },
  *   onResyncError?: (error: unknown) => void }} deps
  *   `newId` makes row ids (the app passes a UUID function); `clock` returns an ISO string.
@@ -113,7 +114,7 @@ export function createMedicationService({
 
   async function maybeReconcile() {
     if (reconciler) {
-      await reconciler.reconcile();
+      await reconciler.reconcileInTransaction();
     }
   }
 
