@@ -283,6 +283,7 @@ Things to remember:
 - `map` turns each remaining item into one new value; the count stays the same.
 - `slots.filter((s) => a && b && c && d).map((s) => toAlarm(s))` is the same as a C `for` loop with `if (a && b && c && d) result[n++] = toAlarm(s);`.
 - Both return new arrays and leave the input unchanged, which keeps the function pure. Wrap a returned object literal in parentheses: `(s) => ({ ... })`.
+
 ## notifications Step 6 - Schedule service
 
 - Added `src/services/scheduleService.js`: `createScheduleService({ notifications, platform, schedules, doseLogs, settings, clock, timeZone })` with `resyncAll()`. It reads the active schedules, today's logs and `show_med_name_on_lock_screen`, builds the plan, and makes the phone's `dose-` notifications match it (TC-191 to TC-209).
@@ -295,3 +296,11 @@ Things to remember:
 
 - Think of `resyncAll` as syncing a directory: list what exists, compare with what should exist, then delete the extras and write only the differences. Running it again finds no differences, so it does nothing.
 - Cancel first, then schedule: a changed alarm briefly does not exist, which is safe because the next resync repairs any failure in between.
+
+**Device bug: nested transaction**
+
+- `medicationService` called `reconciler.reconcile()` inside its own `db.transaction`, so expo-sqlite threw "cannot start a transaction within a transaction". The Jest adapter used to join nested transactions, which hid it.
+- Fix: `reconcile()` owns a transaction (app start); `reconcileInTransaction()` runs inside the caller's transaction (mutations).
+- The Jest adapter now throws on nested transactions like expo-sqlite (TC-210 to TC-214).
+- Open risk: two overlapping top-level transactions (startup reconcile and a user tap) could still collide. Serialize them in Step 7.
+- Device check: the TEMP button created a test med; the `dose-HH:MM` alarmClock reminder showed as a heads-up with the generic body, then moved to the notification shade.
