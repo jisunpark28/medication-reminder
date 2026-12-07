@@ -2,10 +2,17 @@
  * Fake expo-notifications for the schedule service. It keeps scheduled requests
  * by identifier and returns them in the shape Android reads back: a date
  * trigger reports `value` (ms), and `delivery` is always set.
+ * It also fakes permission status, the foreground handler, and notification taps:
+ * change state to change what the device reports, and call emitResponse to tap.
  * Every method is a jest.fn, so tests can check calls and order.
  */
-export function createFakeNotifications(initial = []) {
+export function createFakeNotifications(
+  initial = [],
+  { permission = "granted", exactAlarm = "granted" } = {}
+) {
   const store = new Map(initial.map((request) => [request.identifier, request]));
+  const state = { permission, exactAlarm, lastResponse: null };
+  const listeners = new Set();
 
   const readBack = (request) => {
     const { type, channelId, delivery = "bestEffort", hour, minute, date } = request.trigger;
@@ -18,7 +25,37 @@ export function createFakeNotifications(initial = []) {
 
   return {
     store,
+    state,
     setNotificationChannelAsync: jest.fn().mockResolvedValue(null),
+    getPermissionsAsync: jest.fn(async () => ({
+      status: state.permission,
+      granted: state.permission === "granted",
+    })),
+    requestPermissionsAsync: jest.fn(async () => ({
+      status: state.permission,
+      granted: state.permission === "granted",
+    })),
+    getExactAlarmPermissionsAsync: jest.fn(async () => ({
+      status: state.exactAlarm,
+      granted: state.exactAlarm === "granted",
+    })),
+    requestExactAlarmPermissionsAsync: jest.fn(async () => ({
+      status: state.exactAlarm,
+      granted: state.exactAlarm === "granted",
+    })),
+    setNotificationHandler: jest.fn(),
+    addNotificationResponseReceivedListener: jest.fn((listener) => {
+      listeners.add(listener);
+      return { remove: jest.fn(() => listeners.delete(listener)) };
+    }),
+    emitResponse: (response) => {
+      state.lastResponse = response;
+      listeners.forEach((listener) => listener(response));
+    },
+    getLastNotificationResponse: jest.fn(() => state.lastResponse),
+    clearLastNotificationResponse: jest.fn(() => {
+      state.lastResponse = null;
+    }),
     getAllScheduledNotificationsAsync: jest.fn(async () => [...store.values()]),
     scheduleNotificationAsync: jest.fn(async (request) => {
       store.set(request.identifier, readBack(request));
