@@ -1,7 +1,10 @@
 // Tab bar for the three main screens, in wireframe order: Medications, Today, History.
 // A gear in the header opens Settings on the root stack.
+// Tab icons are the Figma bottom tab bar icons (assets/tabs). Medications and
+// History are black glyphs on transparent, tinted with the tab color. Today is
+// the capsule mascot from Figma, so it keeps its own colors.
 
-import { Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Link, Tabs, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
@@ -43,12 +46,37 @@ function MedicationsHeaderRight() {
   );
 }
 
+const TAB_ICONS = {
+  medications: require("../../assets/tabs/medications.png"),
+  today: require("../../assets/tabs/today.png"),
+  history: require("../../assets/tabs/history.png"),
+};
+
+function TabIcon({ name, color }) {
+  if (name === "today") {
+    // Figma: 12 x 24 capsule mascot, full color.
+    return <Image source={TAB_ICONS.today} style={styles.todayIcon} resizeMode="contain" />;
+  }
+  return (
+    <Image
+      source={TAB_ICONS[name]}
+      style={[styles.tabIcon, { tintColor: color }]}
+      resizeMode="contain"
+    />
+  );
+}
+
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
         headerRight: () => <SettingsButton />,
         tabBarActiveTintColor: "#2A9D8F",
+        tabBarInactiveTintColor: "#64748B",
+        tabBarActiveBackgroundColor: "#E6F7F5",
+        tabBarItemStyle: styles.tabItem,
+        tabBarLabelStyle: styles.tabLabel,
+        tabBarStyle: styles.tabBar,
       }}
     >
       <Tabs.Screen
@@ -57,7 +85,7 @@ export default function TabLayout() {
           title: "Medications",
           headerRight: () => <MedicationsHeaderRight />,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="medical-outline" color={color} size={size} />
+            <TabIcon name="medications" color={color} />
           ),
         }}
       />
@@ -66,7 +94,7 @@ export default function TabLayout() {
         options={{
           title: "Today",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="today-outline" color={color} size={size} />
+            <TabIcon name="today" color={color} />
           ),
         }}
       />
@@ -75,7 +103,7 @@ export default function TabLayout() {
         options={{
           title: "History",
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="time-outline" color={color} size={size} />
+            <TabIcon name="history" color={color} />
           ),
         }}
       />
@@ -84,6 +112,27 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  tabIcon: {
+    width: 24,
+    height: 24,
+  },
+  todayIcon: {
+    width: 12,
+    height: 24,
+  },
+  tabItem: {
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  tabLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "600",
+  },
+  tabBar: {
+    backgroundColor: "#FFFFFF",
+    borderTopColor: "#E2E8F0",
+  },
   headerRight: {
     flexDirection: "row",
     alignItems: "center",
