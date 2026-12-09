@@ -221,3 +221,28 @@ export function switchScheduleType(state, scheduleType) {
   const times = scheduleType === "interval" ? [...state.times].sort().slice(0, 1) : state.times;
   return { ...state, scheduleType, times };
 }
+
+/**
+ * Turn a stored medication (a row with its `schedules` array, as returned by
+ * medicationService.getMedication) into the form state for the Edit screen.
+ * It is the inverse of toCreateMedicationInput: interval_minutes becomes hours
+ * (minutes / 60), missing optional fields become empty text, and times are sorted.
+ */
+export function toFormState(medication) {
+  const isInterval = medication.schedule_type === "interval";
+  return {
+    name: medication.name,
+    scheduleType: medication.schedule_type,
+    times: (medication.schedules ?? []).map((row) => row.time_of_day).sort(),
+    dosesPerDay:
+      isInterval && medication.doses_per_day != null ? String(medication.doses_per_day) : "",
+    intervalHours:
+      isInterval && medication.interval_minutes != null
+        ? String(medication.interval_minutes / MINUTES_PER_HOUR)
+        : "",
+    form: medication.form ?? "tablet",
+    dosage: medication.dosage ?? "",
+    instructions: medication.instructions ?? "",
+    prescriber: medication.prescriber ?? "",
+  };
+}

@@ -6,6 +6,7 @@ import {
   removeTime,
   switchScheduleType,
   toCreateMedicationInput,
+  toFormState,
   toFormValues,
   validateMedicationForm,
 } from "../medicationForm";
@@ -378,5 +379,73 @@ describe("switchScheduleType", () => {
     expect(back.times).toEqual(["08:00"]);
     expect(fixed.times).toEqual(["20:00", "08:00", "12:00"]);
     expect(switchScheduleType(fixed, "fixed")).toBe(fixed);
+  });
+});
+
+describe("toFormState (stored medication -> form state)", () => {
+  const storedFixed = {
+    id: "m1",
+    name: "Lisinopril",
+    form: "capsule",
+    dosage: "10 mg",
+    instructions: null,
+    prescriber: "Dr. Kim",
+    schedule_type: "fixed",
+    doses_per_day: null,
+    interval_minutes: null,
+    is_active: 1,
+    schedules: [{ time_of_day: "20:00" }, { time_of_day: "08:00" }],
+  };
+  const storedInterval = {
+    ...storedFixed,
+    name: "Ibuprofen",
+    schedule_type: "interval",
+    doses_per_day: 3,
+    interval_minutes: 240,
+    schedules: [{ time_of_day: "08:00" }],
+  };
+
+  test("TC-283: a fixed medication becomes form state with sorted times and empty text for missing fields", () => {
+    expect(toFormState(storedFixed)).toEqual({
+      name: "Lisinopril",
+      scheduleType: "fixed",
+      times: ["08:00", "20:00"],
+      dosesPerDay: "",
+      intervalHours: "",
+      form: "capsule",
+      dosage: "10 mg",
+      instructions: "",
+      prescriber: "Dr. Kim",
+    });
+  });
+
+  test("TC-284: an interval medication shows doses per day and the interval in hours (minutes / 60)", () => {
+    const state = toFormState(storedInterval);
+
+    expect(state.scheduleType).toBe("interval");
+    expect(state.times).toEqual(["08:00"]);
+    expect(state.dosesPerDay).toBe("3");
+    expect(state.intervalHours).toBe("4");
+  });
+
+  test("TC-285: toFormState is the inverse of toCreateMedicationInput for fixed and interval medications", () => {
+    const fixed = toCreateMedicationInput(toFormState(storedFixed));
+    const interval = toCreateMedicationInput(toFormState(storedInterval));
+
+    expect(fixed.medication).toEqual({
+      name: "Lisinopril",
+      form: "capsule",
+      dosage: "10 mg",
+      instructions: null,
+      prescriber: "Dr. Kim",
+      schedule_type: "fixed",
+    });
+    expect(fixed.times).toEqual(["08:00", "20:00"]);
+    expect(interval.medication).toMatchObject({
+      schedule_type: "interval",
+      doses_per_day: 3,
+      interval_minutes: 240,
+    });
+    expect(interval.times).toEqual(["08:00"]);
   });
 });

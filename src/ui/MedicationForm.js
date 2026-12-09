@@ -87,15 +87,19 @@ function TimeChip({ time, onEdit, onRemove }) {
 }
 
 /**
+/**
  * @param {{
  *   initialState: object,
  *   submitLabel: string,
  *   onSubmit: (state: object) => Promise<void>,
+ *   onDelete?: () => void,
  * }} props
  * `onSubmit` receives a state that already passed validation. If it throws,
  * the error message is shown above the button.
+ * When `onDelete` is given (Edit screen), a "Delete Medication" button is shown
+ * under Save. The screen decides how to confirm and delete.
  */
-export default function MedicationForm({ initialState, submitLabel, onSubmit }) {
+export default function MedicationForm({ initialState, submitLabel, onSubmit, onDelete }) {
   const [state, setState] = useState(initialState);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -314,6 +318,16 @@ export default function MedicationForm({ initialState, submitLabel, onSubmit }) 
       >
         <Text style={styles.saveButtonText}>{submitLabel}</Text>
       </Pressable>
+      {onDelete ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete Medication"
+          onPress={onDelete}
+          style={({ pressed }) => [styles.deleteButton, pressed && styles.saveButtonPressed]}
+        >
+          <Text style={styles.deleteButtonText}>Delete Medication</Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }
@@ -392,4 +406,14 @@ const styles = StyleSheet.create({
   },
   saveButtonPressed: { opacity: 0.85 },
   saveButtonText: { fontSize: 16, fontWeight: "600", color: "#FFFFFF" },
+  deleteButton: {
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1.5,
+    borderColor: "#DC2626",
+    borderRadius: 12,
+  },
+  deleteButtonText: { fontSize: 16, fontWeight: "600", color: "#DC2626" },
 });

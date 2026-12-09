@@ -177,6 +177,19 @@ export function createMedicationService({
     },
 
     /**
+     * One medication with its `schedules` array, for the Edit screen.
+     * @param {string} id
+     * @returns {Promise<object|null>} null when the id is unknown or the medication is deleted
+     */
+    async getMedication(id) {
+      const medication = await medications.getById(id);
+      if (!medication || medication.deleted_at !== null) {
+        return null;
+      }
+      return withSchedules(id);
+    },
+
+    /**
      * Save a medication and its schedule rows (fixed: one per time; interval:
      * one anchor row). effective_from is now.
      * @param {{ name: string, form?: string, dosage?: string|null,
