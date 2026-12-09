@@ -103,3 +103,19 @@ export function toTimeKey(date) {
   assertValidDate(date);
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
+
+/**
+ * Turn a 24-hour `HH:MM` time into a 12-hour clock time, the one format the
+ * whole app shows: "08:00" -> "8:00 AM", "20:00" -> "8:00 PM",
+ * "00:00" -> "12:00 AM", "12:00" -> "12:00 PM".
+ * @param {string} timeKey
+ * @returns {string}
+ */
+export function formatClockTime(timeKey) {
+  const minutes = parseTimeKey(timeKey);
+  const hour24 = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  const suffix = hour24 < 12 ? "AM" : "PM";
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`;
+}

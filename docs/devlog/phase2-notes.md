@@ -348,3 +348,11 @@ Things to remember:
 
 - Stack keeps screens like a pile of cards: opening a screen pushes it on top, and Back pops the top card, just like push/pop on a C stack.
 - Stack adds a header bar automatically, which is why the temporary home screen shows an "index" title.
+
+## medications-ui Step 5 - add form
+
+**Lesson learned: TDD order**
+
+- TC-282 (`switchScheduleType`) was written together with the code, and the six 12-hour `getFirstReminderLabel` tests (TC-257 to TC-262) never showed a clean red: a load-time error from the new, not-yet-written helpers crashed the whole test file first.
+- Fixed by a retroactive red check: temporarily break the code in a realistic way, run only the target tests and see them fail for the right reason, restore the original code, and see them pass again.
+- Rule going forward: run each new test on its own (`npx jest <file> -t "TC-xxx"`) and see it fail for the right reason before writing the code. Write new helpers in a separate step, so a missing import cannot hide a red test.

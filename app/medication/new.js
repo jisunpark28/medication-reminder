@@ -1,20 +1,29 @@
-// Placeholder for the Add Medication form (Figma frame 10). Built in Step 5.
+// Add Medication screen: Figma frames 8 (Fixed times) and 15 (Every N hours).
+// The form UI is src/ui/MedicationForm.js. Saving goes through the
+// medicationService from the startup context (one shared DB connection), then
+// the screen goes back; the Medications list reloads when it regains focus.
 
-import { StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { useStartup } from "../../src/bootstrap/startupContext";
+import { createEmptyFormState, toCreateMedicationInput } from "../../src/forms/medicationForm";
+import MedicationForm from "../../src/ui/MedicationForm";
+
+const INITIAL_STATE = createEmptyFormState();
 
 export default function AddMedicationScreen() {
+  const router = useRouter();
+  const { medicationService } = useStartup();
+
+  const handleSubmit = async (state) => {
+    if (!medicationService) {
+      throw new Error("The database is not ready yet. Try again in a moment.");
+    }
+    const { medication, times } = toCreateMedicationInput(state);
+    await medicationService.createMedication(medication, times);
+    router.back();
+  };
+
   return (
-    <View style={styles.container}>
-      <Text>Add Medication form comes in Step 5.</Text>
-    </View>
+    <MedicationForm initialState={INITIAL_STATE} submitLabel="Save" onSubmit={handleSubmit} />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

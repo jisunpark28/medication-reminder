@@ -1,7 +1,13 @@
 import {
-  validateMedicationForm,
-  getFitBeforeMidnightMessage,
+  addTime,
+  createEmptyFormState,
   getFirstReminderLabel,
+  getFitBeforeMidnightMessage,
+  removeTime,
+  switchScheduleType,
+  toCreateMedicationInput,
+  toFormValues,
+  validateMedicationForm,
 } from "../medicationForm";
 
 const TZ = "America/Toronto";
@@ -186,13 +192,13 @@ describe("getFitBeforeMidnightMessage", () => {
 });
 
 describe("getFirstReminderLabel", () => {
-  test("TC-257: a time later today is labeled as today", () => {
+  test("TC-257: a time later today is labeled as today, in 12-hour format", () => {
     // 2026-12-07 10:00 in Toronto (EST, UTC-5) = 15:00 UTC
     const now = Date.UTC(2026, 11, 7, 15, 0);
 
     const label = getFirstReminderLabel({ times: ["18:00"], now, timeZone: TZ });
 
-    expect(label).toBe("First reminder: today at 18:00");
+    expect(label).toBe("First reminder: today at 6:00 PM");
   });
 
   test("TC-258: a time that already passed today is labeled as tomorrow", () => {
@@ -200,7 +206,7 @@ describe("getFirstReminderLabel", () => {
 
     const label = getFirstReminderLabel({ times: ["08:00"], now, timeZone: TZ });
 
-    expect(label).toBe("First reminder: tomorrow at 08:00");
+    expect(label).toBe("First reminder: tomorrow at 8:00 AM");
   });
 
   test("TC-259: a time exactly equal to now has not passed yet, so it is labeled as today", () => {
@@ -208,7 +214,7 @@ describe("getFirstReminderLabel", () => {
 
     const label = getFirstReminderLabel({ times: ["08:00"], now, timeZone: TZ });
 
-    expect(label).toBe("First reminder: today at 08:00");
+    expect(label).toBe("First reminder: today at 8:00 AM");
   });
 
   test("TC-260: with several fixed times, the label uses the next upcoming time", () => {
@@ -220,7 +226,7 @@ describe("getFirstReminderLabel", () => {
       timeZone: TZ,
     });
 
-    expect(label).toBe("First reminder: today at 12:00");
+    expect(label).toBe("First reminder: today at 12:00 PM");
   });
 
   test("TC-261: when every fixed time has passed, tomorrow uses the earliest time", () => {
@@ -232,7 +238,7 @@ describe("getFirstReminderLabel", () => {
       timeZone: TZ,
     });
 
-    expect(label).toBe("First reminder: tomorrow at 08:00");
+    expect(label).toBe("First reminder: tomorrow at 8:00 AM");
   });
 
   test("TC-262: on the spring-forward day, a skipped 02:30 is still today when now is 03:10", () => {
@@ -242,7 +248,7 @@ describe("getFirstReminderLabel", () => {
 
     const label = getFirstReminderLabel({ times: ["02:30"], now, timeZone: TZ });
 
-    expect(label).toBe("First reminder: today at 02:30");
+    expect(label).toBe("First reminder: today at 2:30 AM");
   });
 
   test("TC-263: returns null when there is no valid time to label", () => {
@@ -250,5 +256,127 @@ describe("getFirstReminderLabel", () => {
 
     expect(getFirstReminderLabel({ times: [], now, timeZone: TZ })).toBeNull();
     expect(getFirstReminderLabel({ times: ["8:00"], now, timeZone: TZ })).toBeNull();
+  });
+});
+
+describe("form state helpers", () => {
+  test("TC-273: an empty form starts as fixed times with no times and no suggested interval values", () => {
+    const state = createEmptyFormState();
+
+    expect(state).toEqual({
+      name: "",
+      scheduleType: "fixed",
+      times: [],
+      dosesPerDay: "",
+      intervalHours: "",
+      form: "tablet",
+      dosage: "",
+      instructions: "",
+      prescriber: "",
+    });
+  });
+
+  test("TC-274: addTime keeps times in order, ignores a duplicate, and does not change the old list", () => {
+    const original = ["20:00"];
+
+    const added = addTime(original, "08:00");
+    const again = addTime(added, "08:00");
+
+    expect(added).toEqual(["08:00", "20:00"]);
+    expect(again).toEqual(["08:00", "20:00"]);
+    expect(original).toEqual(["20:00"]);
+  });
+
+  test("TC-275: removeTime drops one time and leaves the others", () => {
+    expect(removeTime(["08:00", "12:00", "20:00"], "12:00")).toEqual(["08:00", "20:00"]);
+    expect(removeTime(["08:00"], "09:00")).toEqual(["08:00"]);
+  });
+});
+
+describe("toFormValues", () => {
+  const interval = {
+    ...createEmptyFormState(),
+    name: "Ibuprofen",
+    scheduleType: "interval",
+    times: ["08:00"],
+  };
+
+  test("TC-276: number text becomes numbers, and blank text becomes missing", () => {
+    const values = toFormValues({ ...interval, dosesPerDay: " 3 ", intervalHours: "" });
+
+    expect(values.dosesPerDay).toBe(3);
+    expect(values.intervalHours).toBeUndefined();
+  });
+
+  test("TC-277: text that is not a whole number fails validation instead of being fixed silently", () => {
+    const decimal = toFormValues({ ...interval, dosesPerDay: "2.5", intervalHours: "4" });
+    const letters = toFormValues({ ...interval, dosesPerDay: "3", intervalHours: "abc" });
+
+    expect(validateMedicationForm(decimal).errors.dosesPerDay).toBeDefined();
+    expect(validateMedicationForm(letters).errors.intervalHours).toBeDefined();
+  });
+});
+
+describe("toCreateMedicationInput", () => {
+  test("TC-278: a fixed form becomes a medication with trimmed text, empty fields as null, sorted times, and no interval fields", () => {
+    const state = {
+      ...createEmptyFormState(),
+      name: "  Metformin ",
+      form: "capsule",
+      times: ["20:00", "08:00"],
+      dosage: " 500 mg ",
+      instructions: "   ",
+    };
+
+    const input = toCreateMedicationInput(state);
+
+    expect(input).toEqual({
+      medication: {
+        name: "Metformin",
+        form: "capsule",
+        dosage: "500 mg",
+        instructions: null,
+        prescriber: null,
+        schedule_type: "fixed",
+      },
+      times: ["08:00", "20:00"],
+    });
+  });
+
+  test("TC-279: an interval form becomes doses per day, interval in minutes, and one first-dose time", () => {
+    const state = {
+      ...createEmptyFormState(),
+      name: "Ibuprofen",
+      scheduleType: "interval",
+      times: ["08:00"],
+      dosesPerDay: "3",
+      intervalHours: "4",
+    };
+
+    const input = toCreateMedicationInput(state);
+
+    expect(input.medication).toMatchObject({
+      name: "Ibuprofen",
+      schedule_type: "interval",
+      doses_per_day: 3,
+      interval_minutes: 240,
+    });
+    expect(input.times).toEqual(["08:00"]);
+  });
+});
+
+describe("switchScheduleType", () => {
+  test("TC-282: switching to interval keeps only the earliest time, and switching back keeps the list", () => {
+    const fixed = { ...createEmptyFormState(), times: ["20:00", "08:00", "12:00"] };
+
+    const interval = switchScheduleType(fixed, "interval");
+    const back = switchScheduleType(interval, "fixed");
+
+    expect(interval.scheduleType).toBe("interval");
+    expect(interval.times).toEqual(["08:00"]);
+    expect(back.scheduleType).toBe("fixed");
+    expect(back.times).toEqual(["08:00"]);
+    expect(fixed.times).toEqual(["20:00", "08:00", "12:00"]);
+    expect(switchScheduleType(fixed, "fixed")).toBe(fixed);
   });
 });

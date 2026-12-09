@@ -1,22 +1,10 @@
 // Pure display logic for one card on the Medications list (Figma frame 09).
 // No React and no expo imports, so it is tested in Jest.
 
-import { parseTimeKey } from "../domain/time";
+import { formatClockTime } from "../domain/time";
 
-/**
- * Turn a 24-hour `HH:MM` time into a 12-hour clock time, as in the Figma list:
- * "08:00" -> "8:00 AM", "20:00" -> "8:00 PM", "00:00" -> "12:00 AM".
- * @param {string} timeKey
- * @returns {string}
- */
-export function formatClockTime(timeKey) {
-  const minutes = parseTimeKey(timeKey);
-  const hour24 = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  const suffix = hour24 < 12 ? "AM" : "PM";
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`;
-}
+// The 12-hour formatter lives in the domain layer so the form logic can share it.
+export { formatClockTime };
 
 function scheduleTimes(medication) {
   return (medication.schedules ?? [])

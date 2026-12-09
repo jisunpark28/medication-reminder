@@ -82,8 +82,8 @@ Never asks for notification permission, battery guidance, or caregiver sharing.
 - If later doses would pass 23:59, show "Only N of M doses fit before midnight." Saving stays allowed.
 - Changing schedule fields removes today's unlogged doses; logged doses stay.
 - Notification permission is skipped on Android 12 or lower; the exact-alarm explainer shows only when exact alarms are not allowed.
-- A time already passed today shows "First reminder: tomorrow at HH:mm".
-- A time later today shows "First reminder: today at HH:mm" (the next upcoming time when there are several).
+- A time already passed today shows "First reminder: tomorrow at h:mm AM/PM" (12-hour, for example "8:00 AM").
+- A time later today shows "First reminder: today at h:mm AM/PM" (the next upcoming time when there are several).
 - Delete cancels future alarms and keeps past history.
 
 ### 5.5 History

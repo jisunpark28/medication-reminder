@@ -3,7 +3,7 @@
 // Rules come from docs/02-ux-ui-wireframes.md section 5.4 and the existing
 // medicationService validation (same messages where the rule is the same).
 
-import { buildIntervalSlots, parseTimeKey } from "../domain/time";
+import { buildIntervalSlots, formatClockTime, parseTimeKey } from "../domain/time";
 import { toZonedDateKey, zonedTimeToInstant } from "../domain/zonedTime";
 
 const SCHEDULE_TYPES = ["fixed", "interval"];
@@ -100,9 +100,9 @@ export function getFitBeforeMidnightMessage({ firstTime, dosesPerDay, intervalHo
 }
 
 /**
- * Label under the schedule fields: "First reminder: today at HH:MM" or
- * "First reminder: tomorrow at HH:MM". The wireframe (5.4) defines the
- * tomorrow wording; the today wording mirrors it.
+ * Label under the schedule fields: "First reminder: today at 8:00 PM" or
+ * "First reminder: tomorrow at 8:00 AM". Times use the app-wide 12-hour format.
+ * The wireframe (5.4) defines the tomorrow wording; the today wording mirrors it.
  * A time is "already passed" when its instant today is before `now`. A time
  * equal to now still counts as today. Each time is turned into an instant
  * with zonedTimeToInstant, so a time skipped by spring-forward uses the
@@ -121,7 +121,103 @@ export function getFirstReminderLabel({ times, now, timeZone }) {
 
   const nextToday = sorted.find((time) => zonedTimeToInstant(today, time, timeZone) >= nowMs);
   if (nextToday) {
-    return `First reminder: today at ${nextToday}`;
+    return `First reminder: today at ${formatClockTime(nextToday)}`;
   }
-  return `First reminder: tomorrow at ${sorted[0]}`;
+  return `First reminder: tomorrow at ${formatClockTime(sorted[0])}`;
+}
+
+/**
+ * A fresh Add Medication form. Number fields are text because that is what a
+ * TextInput holds. Interval values start empty on purpose: the app never
+ * suggests a dose count or an interval.
+ */
+export function createEmptyFormState() {
+  return {
+    name: "",
+    scheduleType: "fixed",
+    times: [],
+    dosesPerDay: "",
+    intervalHours: "",
+    form: "tablet",
+    dosage: "",
+    instructions: "",
+    prescriber: "",
+  };
+}
+
+/**
+ * Add a time to a list of `HH:MM` times. The result is sorted, has no
+ * duplicates, and is a new array.
+ */
+export function addTime(times, time) {
+  return [...new Set([...times, time])].sort();
+}
+
+/** Remove one time from a list of `HH:MM` times. Returns a new array. */
+export function removeTime(times, time) {
+  return times.filter((existing) => existing !== time);
+}
+
+// "" -> undefined (missing). Other text -> Number(text), so "abc" is NaN and
+// "2.5" is 2.5; validateMedicationForm rejects both instead of guessing.
+function parseNumberText(text) {
+  const trimmed = String(text ?? "").trim();
+  return trimmed === "" ? undefined : Number(trimmed);
+}
+
+/**
+ * Turn the screen state (number fields as text) into the values that
+ * validateMedicationForm expects.
+ */
+export function toFormValues(state) {
+  return {
+    name: state.name,
+    scheduleType: state.scheduleType,
+    times: state.times,
+    dosesPerDay: parseNumberText(state.dosesPerDay),
+    intervalHours: parseNumberText(state.intervalHours),
+  };
+}
+
+function textOrNull(text) {
+  const trimmed = String(text ?? "").trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+/**
+ * Turn a VALID form state into the arguments of
+ * medicationService.createMedication(medication, times). Call it only after
+ * validateMedicationForm passed. A fixed medication carries no
+ * doses_per_day or interval_minutes; an interval medication stores its
+ * interval in minutes (hours x 60) and one first-dose time.
+ * @returns {{ medication: object, times: string[] }}
+ */
+export function toCreateMedicationInput(state) {
+  const medication = {
+    name: state.name.trim(),
+    form: state.form,
+    dosage: textOrNull(state.dosage),
+    instructions: textOrNull(state.instructions),
+    prescriber: textOrNull(state.prescriber),
+    schedule_type: state.scheduleType,
+  };
+  if (state.scheduleType === "interval") {
+    const values = toFormValues(state);
+    medication.doses_per_day = values.dosesPerDay;
+    medication.interval_minutes = values.intervalHours * 60;
+  }
+  return { medication, times: [...new Set(state.times)].sort() };
+}
+
+/**
+ * Change the schedule mode of the form state. An interval medication has
+ * exactly one first-dose time, so going to "interval" keeps only the
+ * earliest time. Going to "fixed" keeps what is there. Returns a new state.
+ */
+export function switchScheduleType(state, scheduleType) {
+  if (scheduleType === state.scheduleType) {
+    return state;
+  }
+  const times = scheduleType === "interval" ? [...state.times].sort().slice(0, 1) : state.times;
+  return { ...state, scheduleType, times };
 }
