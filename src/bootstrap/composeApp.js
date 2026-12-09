@@ -5,6 +5,7 @@ import { createSettingsRepository } from "../repositories/settingsRepository";
 import { createDoseReconciler } from "../services/doseReconciler";
 import { createMedicationService } from "../services/medicationService";
 import { createScheduleService } from "../services/scheduleService";
+import { createFirstSavePermission } from "../notifications/firstSavePermission";
 import { createPermissions } from "../notifications/permissions";
 
 /**
@@ -41,5 +42,10 @@ export function createAppServices({ db, notifications, platform, newId, timeZone
     ...(clock ? { clock } : {}),
     ...(onResyncError ? { onResyncError } : {}),
   });
-  return { reconciler, scheduler, permissions, medicationService };
+  const firstSavePermission = createFirstSavePermission({
+    settings,
+    permissions,
+    ...(clock ? { clock } : {}),
+  });
+  return { reconciler, scheduler, permissions, medicationService, firstSavePermission };
 }

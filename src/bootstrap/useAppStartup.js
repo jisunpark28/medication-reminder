@@ -32,6 +32,7 @@ export function useAppStartup() {
   const [openedFrom, setOpenedFrom] = useState(null);
   const [medicationService, setMedicationService] = useState(null);
   const runtimeRef = useRef(null);
+  const firstSaveRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -59,13 +60,20 @@ export function useAppStartup() {
         if (active) {
           setDbStatus(`DB ready (user_version: ${row?.user_version ?? 0})`);
         }
-        const { reconciler, scheduler, permissions, medicationService: service } = createAppServices({
+        const {
+          reconciler,
+          scheduler,
+          permissions,
+          medicationService: service,
+          firstSavePermission,
+        } = createAppServices({
           db: createExpoAdapter(db),
           notifications: Notifications,
           platform: Platform,
           newId: () => uuid.v4(),
           timeZone: DEVICE_ZONE,
         });
+        firstSaveRef.current = firstSavePermission;
         if (active) {
           setMedicationService(service);
         }
@@ -106,12 +114,30 @@ export function useAppStartup() {
     runtimeRef.current?.handleBannerAction(action);
   }, []);
 
+  // Call after a medication was saved. On the first save it asks for notification
+  // permission once. Returns the exact-alarm explainer to show, or null. Never throws:
+  // the medication is already saved, so a permission problem must not undo or block it.
+  const afterMedicationSaved = useCallback(async () => {
+    try {
+      const result = await firstSaveRef.current?.run();
+      if (!result) {
+        return null;
+      }
+      setPermissionStatus(result.status);
+      return result.explainer;
+    } catch (error) {
+      console.warn("First-save permission step failed", error);
+      return null;
+    }
+  }, []);
+
   return {
     dbStatus,
     syncStatus,
     banner: getReminderBanner(permissionStatus),
     openedFrom,
     onBannerAction,
+    afterMedicationSaved,
     timeZone: DEVICE_ZONE,
     // null until the database is open; screens wait for it before reading data.
     medicationService,

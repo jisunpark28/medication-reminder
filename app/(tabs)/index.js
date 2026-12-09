@@ -8,6 +8,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useStartup } from "../../src/bootstrap/startupContext";
 import { toMedicationListItem } from "../../src/ui/medicationListItem";
 import { getFormIcon } from "../../src/ui/medicationFormIcons";
+import PermissionBanner from "../../src/ui/PermissionBanner";
 
 const EMPTY_MASCOT = require("../../assets/capsule.png");
 
@@ -58,7 +59,7 @@ function EmptyState({ onAdd }) {
 
 export default function MedicationsScreen() {
   const router = useRouter();
-  const { medicationService, dbStatus } = useStartup();
+  const { medicationService, dbStatus, banner, onBannerAction } = useStartup();
   const [items, setItems] = useState(null); // null = not loaded yet
   const [error, setError] = useState(null);
 
@@ -115,10 +116,16 @@ export default function MedicationsScreen() {
     );
   }
   if (items.length === 0) {
-    return <EmptyState onAdd={openNew} />;
+    return (
+      <View style={styles.screen}>
+        <PermissionBanner banner={banner} onAction={onBannerAction} />
+        <EmptyState onAdd={openNew} />
+      </View>
+    );
   }
   return (
     <View style={styles.screen}>
+      <PermissionBanner banner={banner} onAction={onBannerAction} />
       {error ? <Text style={styles.errorLine}>Could not update ({error})</Text> : null}
       <FlatList
         data={items}

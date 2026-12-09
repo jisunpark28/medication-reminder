@@ -11,12 +11,13 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useStartup } from "../../src/bootstrap/startupContext";
 import { toCreateMedicationInput, toFormState } from "../../src/forms/medicationForm";
 import MedicationForm from "../../src/ui/MedicationForm";
+import { runAfterSave } from "../../src/ui/runAfterSave";
 
 export default function EditMedicationScreen() {
   const params = useLocalSearchParams();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
-  const { medicationService } = useStartup();
+  const { medicationService, afterMedicationSaved, onBannerAction } = useStartup();
   // status: loading | ready | notFound | error
   const [loaded, setLoaded] = useState({ status: "loading" });
 
@@ -46,6 +47,7 @@ export default function EditMedicationScreen() {
   const handleSubmit = async (state) => {
     const { medication, times } = toCreateMedicationInput(state);
     await medicationService.updateMedication(id, medication, times);
+    await runAfterSave({ afterMedicationSaved, onBannerAction });
     router.back();
   };
 

@@ -7,12 +7,13 @@ import { useRouter } from "expo-router";
 import { useStartup } from "../../src/bootstrap/startupContext";
 import { createEmptyFormState, toCreateMedicationInput } from "../../src/forms/medicationForm";
 import MedicationForm from "../../src/ui/MedicationForm";
+import { runAfterSave } from "../../src/ui/runAfterSave";
 
 const INITIAL_STATE = createEmptyFormState();
 
 export default function AddMedicationScreen() {
   const router = useRouter();
-  const { medicationService } = useStartup();
+  const { medicationService, afterMedicationSaved, onBannerAction } = useStartup();
 
   const handleSubmit = async (state) => {
     if (!medicationService) {
@@ -20,6 +21,7 @@ export default function AddMedicationScreen() {
     }
     const { medication, times } = toCreateMedicationInput(state);
     await medicationService.createMedication(medication, times);
+    await runAfterSave({ afterMedicationSaved, onBannerAction });
     router.back();
   };
 
