@@ -3,9 +3,10 @@
 // device (expo-sqlite, expo-notifications, AppState) and to screen state.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Linking, Platform } from "react-native";
+import { AccessibilityInfo, AppState, Linking, Platform } from "react-native";
 import { uuid } from "expo";
 import * as Notifications from "expo-notifications";
+import { overrideForToggle, resolveReduceMotion } from "../accessibility/reduceMotion";
 import { createExpoAdapter } from "../db/adapters";
 import { getDatabase } from "../db/database";
 import { installForegroundHandler } from "../notifications/foregroundHandler";
@@ -30,7 +31,30 @@ export function useAppStartup() {
   const [syncStatus, setSyncStatus] = useState("Alarm sync: waiting for DB...");
   const [permissionStatus, setPermissionStatus] = useState(null);
   const [openedFrom, setOpenedFrom] = useState(null);
+  const [medicationService, setMedicationService] = useState(null);
+  const [osReduceMotion, setOsReduceMotion] = useState(false);
+  const [motionOverride, setMotionOverride] = useState(null);
   const runtimeRef = useRef(null);
+  const firstSaveRef = useRef(null);
+  const reduceMotionRef = useRef(null);
+  const osReduceMotionRef = useRef(false);
+
+  // Follow the OS "remove animations" setting, also while the app is open.
+  useEffect(() => {
+    let active = true;
+    const apply = (enabled) => {
+      osReduceMotionRef.current = Boolean(enabled);
+      if (active) {
+        setOsReduceMotion(Boolean(enabled));
+      }
+    };
+    AccessibilityInfo.isReduceMotionEnabled().then(apply).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", apply);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -58,13 +82,29 @@ export function useAppStartup() {
         if (active) {
           setDbStatus(`DB ready (user_version: ${row?.user_version ?? 0})`);
         }
-        const { reconciler, scheduler, permissions } = createAppServices({
+        const {
+          reconciler,
+          scheduler,
+          permissions,
+          medicationService: service,
+          firstSavePermission,
+          reduceMotion: reduceMotionStore,
+        } = createAppServices({
           db: createExpoAdapter(db),
           notifications: Notifications,
           platform: Platform,
           newId: () => uuid.v4(),
           timeZone: DEVICE_ZONE,
         });
+        firstSaveRef.current = firstSavePermission;
+        reduceMotionRef.current = reduceMotionStore;
+        reduceMotionStore.getOverride().then(
+          (value) => active && setMotionOverride(value),
+          (error) => console.warn("Reading the Reduce Motion override failed", error)
+        );
+        if (active) {
+          setMedicationService(service);
+        }
         const runtime = createAppRuntime({
           reconciler,
           scheduler,
@@ -102,12 +142,54 @@ export function useAppStartup() {
     runtimeRef.current?.handleBannerAction(action);
   }, []);
 
+  // Call after a medication was saved. On the first save it asks for notification
+  // permission once. Returns the exact-alarm explainer to show, or null. Never throws:
+  // the medication is already saved, so a permission problem must not undo or block it.
+  const afterMedicationSaved = useCallback(async () => {
+    try {
+      const result = await firstSaveRef.current?.run();
+      if (!result) {
+        return null;
+      }
+      setPermissionStatus(result.status);
+      return result.explainer;
+    } catch (error) {
+      console.warn("First-save permission step failed", error);
+      return null;
+    }
+  }, []);
+
+  // Read the permissions again and resync alarms. Settings calls it when it gets focus;
+  // coming back from the system settings is already covered by the foreground refresh.
+  const refreshPermissions = useCallback(() => runtimeRef.current?.refresh(), []);
+
+  // The Reduce Motion switch: a choice equal to the OS setting clears the override.
+  const setReduceMotion = useCallback(async (desired) => {
+    const os = osReduceMotionRef.current;
+    setMotionOverride(overrideForToggle({ os, desired }));
+    try {
+      await reduceMotionRef.current?.setFromToggle({ os, desired });
+    } catch (error) {
+      console.warn("Saving the Reduce Motion choice failed", error);
+    }
+  }, []);
+
   return {
     dbStatus,
     syncStatus,
+    permissionStatus,
     banner: getReminderBanner(permissionStatus),
+    refreshPermissions,
     openedFrom,
     onBannerAction,
+    afterMedicationSaved,
     timeZone: DEVICE_ZONE,
+    // null until the database is open; screens wait for it before reading data.
+    medicationService,
+    // Effective value for animations: the override if set, else the OS setting.
+    reduceMotion: resolveReduceMotion({ os: osReduceMotion, override: motionOverride }),
+    osReduceMotion,
+    reduceMotionOverridden: motionOverride !== null,
+    setReduceMotion,
   };
 }

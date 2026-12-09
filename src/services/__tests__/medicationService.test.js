@@ -429,4 +429,20 @@ describe("medicationService", () => {
       status: "skipped",
     });
   });
+
+  test("TC-272: listMedications returns non-deleted medications by name, paused included, each with its schedules", async () => {
+    await service.createMedication({ name: "metformin" }, ["20:00", "08:00"]);
+    const cough = await service.createMedication({ name: "Cough Syrup", form: "syrup" }, ["20:00"]);
+    const gone = await service.createMedication({ name: "Aspirin" }, ["09:00"]);
+    await service.setMedicationActive(cough.id, false);
+    await service.deleteMedication(gone.id);
+
+    const list = await service.listMedications();
+
+    expect(list.map((m) => [m.name, m.is_active])).toEqual([
+      ["Cough Syrup", 0],
+      ["metformin", 1],
+    ]);
+    expect(list[1].schedules.map((row) => row.time_of_day)).toEqual(["08:00", "20:00"]);
+  });
 });
