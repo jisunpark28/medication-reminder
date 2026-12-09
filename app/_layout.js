@@ -16,6 +16,8 @@ export default function RootLayout() {
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="medication/new" options={{ title: "Add Medication" }} />
         <Stack.Screen name="medication/[id]" options={{ title: "Edit Medication" }} />
+        <Stack.Screen name="safety-notice" options={{ title: "Safety & Privacy Notice" }} />
+        <Stack.Screen name="privacy-policy" options={{ title: "Privacy Policy" }} />
       </Stack>
     </StartupProvider>
   );

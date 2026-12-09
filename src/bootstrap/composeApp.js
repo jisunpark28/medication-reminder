@@ -5,6 +5,7 @@ import { createSettingsRepository } from "../repositories/settingsRepository";
 import { createDoseReconciler } from "../services/doseReconciler";
 import { createMedicationService } from "../services/medicationService";
 import { createScheduleService } from "../services/scheduleService";
+import { createReduceMotionSettings } from "../accessibility/reduceMotion";
 import { createFirstSavePermission } from "../notifications/firstSavePermission";
 import { createPermissions } from "../notifications/permissions";
 
@@ -47,5 +48,6 @@ export function createAppServices({ db, notifications, platform, newId, timeZone
     permissions,
     ...(clock ? { clock } : {}),
   });
-  return { reconciler, scheduler, permissions, medicationService, firstSavePermission };
+  const reduceMotion = createReduceMotionSettings({ settings, ...(clock ? { clock } : {}) });
+  return { reconciler, scheduler, permissions, medicationService, firstSavePermission, reduceMotion };
 }
