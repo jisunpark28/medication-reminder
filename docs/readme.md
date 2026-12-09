@@ -39,10 +39,13 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `src/db/adapters.js` - Expo adapter queues top-level transactions _(Completed)_
 - `docs/05-test-plan.md` - Notification and start-up test cases TC-156 to TC-242 _(Completed)_
 
-**`feat/phase2-medications-ui`** _(Planned)_
+**`feat/phase2-medications-ui`** _(In Review)_
 
-- `app/` - Tab navigation, Medications list, and add/edit Medication form _(Planned)_
-- `app/` - Settings screen with notification and exact alarm permission banners _(Planned)_
+- `app/` - expo-router tab navigation (Medications, Today, History) with the Figma tab icons and a Settings gear _(Completed)_
+- `app/` - Medications list, empty state, and add/edit form for fixed times and every-N-hours schedules, with soft delete _(Completed)_
+- `src/notifications/firstSavePermission.js` - Notification permission on the first save and the exact-alarm explainer _(Completed)_
+- `app/settings.js` - Permission status, reminders guide, local-only note, Reduce Motion, Safety & Privacy Notice, Privacy Policy, and version _(Completed)_
+- `docs/privacy-policy.md` - Draft privacy policy, matching the in-app Privacy Policy screen _(Completed)_
 
 **`feat/phase2-checkin-history`** _(Planned)_
 

@@ -356,3 +356,40 @@ Things to remember:
 - TC-282 (`switchScheduleType`) was written together with the code, and the six 12-hour `getFirstReminderLabel` tests (TC-257 to TC-262) never showed a clean red: a load-time error from the new, not-yet-written helpers crashed the whole test file first.
 - Fixed by a retroactive red check: temporarily break the code in a realistic way, run only the target tests and see them fail for the right reason, restore the original code, and see them pass again.
 - Rule going forward: run each new test on its own (`npx jest <file> -t "TC-xxx"`) and see it fail for the right reason before writing the code. Write new helpers in a separate step, so a missing import cannot hide a red test.
+
+## medications-ui Step 9 - Device tests and wrap-up
+
+**Automated checks (2026-12-09)**
+
+- `npm test`: 36 suites, 317 tests, all passing (TC-243 to TC-316, plus earlier cases).
+- `npx expo export --platform android`: bundles without errors.
+- Read-only emulator check (Medium_Phone_API_37.0, emulator-5554): `POST_NOTIFICATIONS` is granted now; one active medication, "test", daily at 4:54 PM; a reminder with the tag `dose-16:54` was posted today at 4:54 PM; the next alarm is scheduled for 4:54 PM on 2026-12-10. No TEMP test buttons are left in `app/` or `src/`. Jisun still needs to do the device tests below.
+
+**Device test checklist (Android Emulator, to be filled in by Jisun)**
+
+- [ ] D1 Tabs and icons: Medications, Today, History in that order. The Medications and History icons are tinted teal when active and grey when not; Today shows the capsule mascot in its own colors; the active tab has the light teal pill.
+- [ ] D2 List and empty state: with no medications (for example on a fresh install) the Medications tab shows the capsule mascot and the Add button. After adding one, the card shows the form icon, name, dosage, and schedule summary (for example "4:54 PM daily").
+- [ ] D3 Add form, fixed times: add a medication with "Fixed times" and one or two reminder times. Save, and the card shows in the list with the right times.
+- [ ] D4 Add form, interval: add a medication with "Every N hours" (first dose time, doses per day, interval). The reminder label and the card summary match the chosen values; validation errors show for missing or invalid fields.
+- [ ] D5 Edit: tap a card. The form is prefilled. Change the name or time, save, and the list shows the change.
+- [ ] D6 Delete: on the Edit screen, tap "Delete Medication" and confirm in "Delete <name>?". The medication disappears from the list.
+- [ ] D7 Row switch: tap the switch on a card. The medication turns off or on, and the Edit screen does not open. Tapping the rest of the card still opens Edit.
+- [ ] D8 First-save permission: this check needs a fresh install or cleared app data, which deletes all medications, so do it last or on a separate emulator. On the first save the Android notification prompt appears once. It does not appear on later saves. If notifications are on but exact alarms are not allowed, the "Allow exact alarms?" explainer appears after saving.
+- [ ] D9 Banners: with notifications off, the banner says "Notifications are off, so reminders will not appear." Earlier today the notification permission was off and hid the 4:33 PM alarm, so confirm the banner is visible on the Medications and Today tabs in that state. With exact alarms off, the banner says "Exact alarm not allowed. Reminders may arrive late." Turning the permission on and returning hides the banner.
+- [ ] D10 Settings, Notifications & Reliability: the gear opens Settings. The Notifications and Exact alarms rows show the current status with a fix button. "Reminders not firing?" expands the guide steps and an "Open app settings" button. The green local-only note is below.
+- [ ] D11 Settings, Reduce Motion: by default the subtitle says "Follows your phone setting" and the switch matches the phone's "Remove animations" setting. Flip the switch: the subtitle says "Set in this app", and the choice is kept after closing and reopening the app. Flip it back to the phone's value: the subtitle says "Follows your phone setting" again.
+- [ ] D12 Settings, Safety & Legal: "Safety & Privacy Notice" opens the "Before you start" screen with the two cards, the disclaimer, the local-only bar, and a Privacy Policy link. "Privacy Policy" opens the policy, and its text matches `docs/privacy-policy.md`.
+- [ ] D13 Settings, bottom: "Account & Caregiver Sync (Coming in v1.1)" is greyed and does nothing when tapped. The line "v1.0.0" is centered at the bottom.
+- [ ] D14 S3 reboot test with the real form (no TEMP buttons):
+  1. Make sure notifications are allowed (Settings shows Notifications on) and exact alarms are allowed.
+  2. With the real Add form, create a medication with a fixed reminder 3 to 5 minutes ahead.
+  3. Check the alarm is scheduled: `adb shell dumpsys alarm | findstr medicationreminder` shows a wake-up alarm.
+  4. Reboot the emulator (`adb reboot`) and do not open the app.
+  5. At the reminder time, the notification appears with generic text. Optional: also try with the app force-closed.
+
+## medications-ui Step 9 - Branch summary
+
+- Built: expo-router root layout and three tabs (Medications, Today, History) with the Figma tab icons and a Settings gear; Medications list, empty state, and active switch; Add and Edit form for fixed times and every-N-hours schedules with pure validation; soft delete with confirmation; notification permission on the first save and the exact-alarm explainer; Settings with permission status rows, the "Reminders not firing?" guide, the local-only note, a Reduce Motion switch that follows the phone unless overridden, Safety & Privacy Notice and Privacy Policy screens, a disabled caregiver sync card, and the version line. `docs/privacy-policy.md` holds the draft policy, kept identical to the screen by a test.
+- Tests: 36 suites, 317 tests, all passing with `npm test`. The Android export bundles. The Step 9 device tests (D1 to D14, including the S3 reboot test) are not run yet.
+- Deferred: active-first sorting and swipe-to-delete (backlog); the Today and History screens stay placeholders for `feat/phase2-checkin-history`; the lock-screen medication name setting.
+- Next branch: `feat/phase2-checkin-history`.
