@@ -123,18 +123,23 @@ export function createCheckInService({
         }
       }
       const medication = await medications.getById(slot.medicationId);
-      return doseLogs.create({
-        id: newId(),
-        medication,
-        schedule_id: entry.schedule_id,
-        scheduled_date: dateKey,
-        scheduled_time: found.time,
-        tz: timeZone,
-        dose_index: isInterval ? found.doseIndex : null,
-        status,
-        taken_at: status === "taken" ? now : null,
-        now,
-      });
+      return insertLog({ slot, entry, found, isInterval, medication, dateKey, status, now });
+    });
+  }
+
+  // Insert one log for a slot that findTodaySlot already checked.
+  function insertLog({ slot, entry, found, isInterval, medication, dateKey, status, now }) {
+    return doseLogs.create({
+      id: newId(),
+      medication,
+      schedule_id: entry.schedule_id,
+      scheduled_date: dateKey,
+      scheduled_time: found.time,
+      tz: timeZone,
+      dose_index: isInterval ? found.doseIndex : null,
+      status,
+      taken_at: status === "taken" ? now : null,
+      now,
     });
   }
 
@@ -213,6 +218,76 @@ export function createCheckInService({
      *   `doseIndex` is required for interval doses and not allowed for fixed ones
      * @returns {Promise<object>} the stored log
      */
+    /**
+     * "Log all as taken" for one time group of Today (wireframe 04). Logs
+     * only the doses of that group that Take would allow now: unlogged
+     * due-now and overdue doses. Upcoming doses, pending interval doses, and
+     * doses already taken or skipped are left alone, and so are other groups.
+     * Every new log gets the same taken_at, the time of this action. All
+     * inserts run in ONE transaction, so a failure saves none of them.
+     * After each round the view is rebuilt: if logging an interval dose made
+     * its next dose loggable and that dose is in the same group and due now
+     * or overdue, the next round logs it too.
+     * @param {string} groupTime the group's scheduled time, "HH:MM"
+     * @returns {Promise<{ logs: object[], takenAt: string }>} the new logs
+     */
+    async logAllAsTaken(groupTime) {
+      if (typeof groupTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(groupTime)) {
+        fail("Group time must be HH:MM");
+      }
+      return mutate(async () => {
+        await maybeReconcile();
+        const now = clock();
+        const dateKey = toZonedDateKey(Date.parse(now), timeZone);
+        const created = [];
+        for (;;) {
+          const entries = await schedules.listActiveView();
+          const logs = await doseLogs.listByDate(dateKey);
+          const view = buildTodayView({ schedules: entries, logs, now: Date.parse(now), timeZone });
+          const group = view.groups.find((item) => item.time === groupTime);
+          const loggable = group
+            ? group.items.filter((item) => item.state === "due-now" || item.state === "overdue")
+            : [];
+          if (loggable.length === 0) {
+            break;
+          }
+          for (const item of loggable) {
+            const slot = { medicationId: item.medicationId, scheduleId: item.scheduleId };
+            if (item.doseIndex != null) {
+              slot.doseIndex = item.doseIndex;
+            }
+            const todayLogs = await doseLogs.listByDate(dateKey);
+            const { entry, found, isInterval } = await findTodaySlot(slot, dateKey, todayLogs);
+            const medication = await medications.getById(slot.medicationId);
+            created.push(
+              await insertLog({ slot, entry, found, isInterval, medication, dateKey, status: "taken", now })
+            );
+          }
+        }
+        return { logs: created, takenAt: now };
+      });
+    },
+    /**
+     * Undo "Log all as taken": hard-delete only the logs that action
+     * created, in ONE transaction. If any id is not today's record, nothing
+     * is deleted. Doses logged before the action stay.
+     * @param {string[]} logIds ids returned by logAllAsTaken
+     * @returns {Promise<void>}
+     */
+    async undoLogAll(logIds) {
+      if (!Array.isArray(logIds)) {
+        fail("logIds must be an array");
+      }
+      await mutate(async () => {
+        await maybeReconcile();
+        for (const logId of logIds) {
+          await requireTodayLog(logId);
+        }
+        for (const logId of logIds) {
+          await doseLogs.remove(logId);
+        }
+      });
+    },
     take(slot) {
       return record(slot, "taken");
     },

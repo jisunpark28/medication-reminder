@@ -4,6 +4,7 @@
 // in Jest.
 
 import { formatClockTime, parseTimeKey } from "../domain/time";
+import { canLogAllInGroup } from "./todaySnackbar";
 
 // Header pill per day status (wireframes 02 to 06). Tones use the design tokens.
 const STATUS_PILLS = {
@@ -133,6 +134,8 @@ export function toTodayScreen({ view, hasMedications }) {
   const groups = view.groups.map((group) => ({
     time: group.time,
     title: formatGroupTitle(group.time),
+    // "Log all as taken" shows when the group has a dose Take can log now.
+    showLogAll: canLogAllInGroup(group),
     cards: group.items.map(toTodayDoseCard),
   }));
   let mode = "list";

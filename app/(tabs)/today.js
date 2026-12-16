@@ -4,17 +4,27 @@
 // into the pill, date, group titles, and dose cards.
 // The list reloads every time the tab gains focus, like the Medications list.
 // Take saves the dose at the current time and then reloads the list.
-// The undo snackbar (Step 4), "Log all as taken", the dose action sheet
-// (Step 5), and banner placement and notification taps (Step 6) come later, so
-// the existing reminder banner and "Opened from reminder" line stay for now.
+// Step 4: after Take, an Undo snackbar shows above the tab bar for 7 seconds:
+// "Taken at 8:05 AM · Edit time · Undo". "Log all as taken" on a time group
+// logs the doses of that group that Take can log now, and shows
+// "2 doses taken at 8:05 AM · Undo". Undo reverts only the logs of that action.
+// A new snackbar replaces the current one and restarts the 7 seconds.
+// "Edit time" is only a label here; editing the time comes with the dose
+// action sheet (Step 5). Banner placement and notification taps (Step 6) come
+// later, so the existing reminder banner and "Opened from reminder" line stay.
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useStartup } from "../../src/bootstrap/startupContext";
 import { getFormIcon } from "../../src/ui/medicationFormIcons";
 import { toTodayScreen } from "../../src/ui/todayScreenView";
+import {
+  SNACKBAR_DURATION_MS,
+  buildTakeSnackbar,
+  buildLogAllSnackbar,
+} from "../../src/ui/todaySnackbar";
 
 const EMPTY_MASCOT = require("../../assets/capsule.png");
 const ALL_DONE_IMAGE = require("../../assets/all_done_celebration.png");
@@ -116,10 +126,25 @@ function DoseCard({ card, busy, onTake }) {
   );
 }
 
-function DoseGroup({ group, busy, onTake }) {
+function DoseGroup({ group, busy, onTake, onLogAll }) {
   return (
     <View style={styles.group}>
-      <Text style={styles.groupTitle}>{group.title}</Text>
+      <View style={styles.groupHeader}>
+        <Text style={styles.groupTitle}>{group.title}</Text>
+        {group.showLogAll ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={"Log all as taken, " + group.title}
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
+            onPress={() => onLogAll(group)}
+            hitSlop={8}
+            style={({ pressed }) => [styles.logAllButton, pressed && styles.logAllButtonPressed]}
+          >
+            <Text style={styles.logAllText}>Log all as taken</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {group.cards.map((card) => (
         <DoseCard key={card.key} card={card} busy={busy} onTake={onTake} />
       ))}
@@ -127,12 +152,60 @@ function DoseGroup({ group, busy, onTake }) {
   );
 }
 
+// Dark bar above the tab bar (wireframe 04). "Edit time" is plain text for now.
+function UndoSnackbar({ snackbar, busy, onUndo }) {
+  return (
+    <View style={styles.snackbar} accessibilityLiveRegion="polite">
+      <Text style={styles.snackbarMessage}>{snackbar.message}</Text>
+      {snackbar.showEditTime ? <Text style={styles.snackbarEditTime}>Edit time</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Undo"
+        accessibilityState={{ disabled: busy }}
+        disabled={busy}
+        onPress={onUndo}
+        hitSlop={8}
+        style={styles.snackbarUndo}
+      >
+        <Text style={styles.snackbarUndoText}>Undo</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export default function TodayScreen() {
   const router = useRouter();
-  const { dbStatus, checkInService, banner, openedFrom, onBannerAction } = useStartup();
+  const { dbStatus, checkInService, timeZone, banner, openedFrom, onBannerAction } = useStartup();
   const [screen, setScreen] = useState(null); // null = not loaded yet
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [snackbar, setSnackbar] = useState(null); // null = hidden
+  const snackbarTimer = useRef(null);
+
+  const clearSnackbarTimer = () => {
+    if (snackbarTimer.current != null) {
+      clearTimeout(snackbarTimer.current);
+      snackbarTimer.current = null;
+    }
+  };
+
+  const hideSnackbar = () => {
+    clearSnackbarTimer();
+    setSnackbar(null);
+  };
+
+  // Show a snackbar and hide it after 7 seconds. A new one replaces the old one.
+  const showSnackbar = (next) => {
+    clearSnackbarTimer();
+    setSnackbar(next);
+    snackbarTimer.current = setTimeout(() => {
+      snackbarTimer.current = null;
+      setSnackbar(null);
+    }, SNACKBAR_DURATION_MS);
+  };
+
+  // Clear the timer when the screen unmounts, so it never updates a gone screen.
+  useEffect(() => () => clearSnackbarTimer(), []);
 
   const load = useCallback(async () => {
     if (!checkInService) {
@@ -159,10 +232,56 @@ export default function TodayScreen() {
       if (card.doseIndex != null) {
         slot.doseIndex = card.doseIndex;
       }
-      await checkInService.take(slot);
+      const log = await checkInService.take(slot);
       await load();
+      showSnackbar(buildTakeSnackbar({ logId: log.id, takenAt: log.taken_at, timeZone }));
     } catch (err) {
       setError(err.message);
+      await load();
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logAll = async (group) => {
+    setBusy(true);
+    try {
+      const result = await checkInService.logAllAsTaken(group.time);
+      await load();
+      if (result.logs.length > 0) {
+        showSnackbar(
+          buildLogAllSnackbar({
+            logIds: result.logs.map((log) => log.id),
+            takenAt: result.takenAt,
+            timeZone,
+          })
+        );
+      }
+    } catch (err) {
+      await load();
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Undo reverts only the logs of the action that showed this snackbar.
+  const undoSnackbar = async () => {
+    if (!snackbar) {
+      return;
+    }
+    const { kind, logIds } = snackbar;
+    hideSnackbar();
+    setBusy(true);
+    try {
+      if (kind === "single") {
+        await checkInService.undo(logIds[0]);
+      } else {
+        await checkInService.undoLogAll(logIds);
+      }
+      await load();
+    } catch (err) {
       await load();
       setError(err.message);
     } finally {
@@ -218,10 +337,11 @@ export default function TodayScreen() {
             <Text style={styles.message}>No doses scheduled today</Text>
           ) : null}
           {screen.groups.map((group) => (
-            <DoseGroup key={group.time} group={group} busy={busy} onTake={take} />
+            <DoseGroup key={group.time} group={group} busy={busy} onTake={take} onLogAll={logAll} />
           ))}
         </ScrollView>
       )}
+      {snackbar ? <UndoSnackbar snackbar={snackbar} busy={busy} onUndo={undoSnackbar} /> : null}
     </View>
   );
 }
@@ -299,6 +419,65 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#E2E8F0",
     backgroundColor: "#F8FAFC",
+  },
+  groupHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  logAllButton: {
+    minHeight: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: "#E6F7F5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logAllButtonPressed: {
+    backgroundColor: "#CCEFEB",
+  },
+  logAllText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
+    color: "#1E7E73",
+  },
+  snackbar: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 12,
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: "#0F172A",
+  },
+  snackbarMessage: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#FFFFFF",
+  },
+  snackbarEditTime: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
+    color: "#5EEAD4",
+  },
+  snackbarUndo: {
+    minHeight: 32,
+    justifyContent: "center",
+  },
+  snackbarUndoText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
   groupTitle: {
     fontSize: 13,

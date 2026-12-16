@@ -551,4 +551,165 @@ describe("checkInService", () => {
     expect(today.hasMedications).toBe(true);
     expect(today.view.groups).toEqual([]);
   });
+  describe("logAllAsTaken (Log all as taken)", () => {
+    const rows = async () =>
+      (await doseLogs.listByDate(DAY))
+        .sort((a, b) => a.medication_id.localeCompare(b.medication_id))
+        .map((log) => ({
+        medication_id: log.medication_id,
+        scheduled_time: log.scheduled_time,
+        dose_index: log.dose_index,
+        status: log.status,
+        taken_at: log.taken_at,
+      }));
+
+    test("TC-377: logs the unlogged due-now doses of one time group at one shared time, and leaves doses already logged alone", async () => {
+      const [s1] = await addFixed("m-1", "Lisinopril", ["08:00"]);
+      await addFixed("m-2", "Metformin", ["08:00"]);
+      await addFixed("m-3", "Aspirin", ["07:30"]);
+      const service = buildService();
+      now = at("07:05");
+      const early = await service.take({ medicationId: "m-1", scheduleId: s1 });
+      now = at("08:05");
+
+      const result = await service.logAllAsTaken("08:00");
+
+      expect(result.takenAt).toBe(at("08:05"));
+      expect(result.logs.map((log) => log.medication_id).sort()).toEqual(["m-2"]);
+      expect(result.logs.every((log) => log.status === "taken" && log.taken_at === at("08:05"))).toBe(true);
+      expect(await rows()).toEqual([
+        { medication_id: "m-1", scheduled_time: "08:00", dose_index: null, status: "taken", taken_at: at("07:05") },
+        { medication_id: "m-2", scheduled_time: "08:00", dose_index: null, status: "taken", taken_at: at("08:05") },
+      ]);
+      expect((await doseLogs.getById(early.id)).taken_at).toBe(at("07:05"));
+    });
+
+    test("TC-385: an overdue group is logged too, because Take stays available until midnight", async () => {
+      await addFixed("m-3", "Aspirin", ["07:30"]);
+      const service = buildService();
+      now = at("11:00");
+
+      const result = await service.logAllAsTaken("07:30");
+
+      expect(result.logs.map((log) => log.medication_id)).toEqual(["m-3"]);
+      expect(result.logs[0].taken_at).toBe(at("11:00"));
+    });
+
+    test("TC-378: does not log upcoming doses, skipped doses, or doses of other time groups", async () => {
+      await addFixed("m-1", "Lisinopril", ["08:00"]);
+      const [s2] = await addFixed("m-2", "Metformin", ["08:00"]);
+      await addFixed("m-3", "Vitamin D", ["20:00"]);
+      const service = buildService();
+      now = at("08:05");
+      await service.skip({ medicationId: "m-2", scheduleId: s2 });
+
+      const result = await service.logAllAsTaken("08:00");
+
+      expect(result.logs.map((log) => log.medication_id)).toEqual(["m-1"]);
+      expect(await rows()).toEqual([
+        { medication_id: "m-1", scheduled_time: "08:00", dose_index: null, status: "taken", taken_at: at("08:05") },
+        { medication_id: "m-2", scheduled_time: "08:00", dose_index: null, status: "skipped", taken_at: null },
+      ]);
+    });
+
+    test("TC-379: a group with nothing to log saves nothing, and an invalid group time is rejected", async () => {
+      await addFixed("m-1", "Vitamin D", ["20:00"]);
+      const service = buildService();
+      now = at("08:05");
+
+      expect(await service.logAllAsTaken("20:00")).toEqual({ logs: [], takenAt: at("08:05") });
+      expect(await doseLogs.listByDate(DAY)).toHaveLength(0);
+      await expect(service.logAllAsTaken("8 PM")).rejects.toThrow("Group time must be HH:MM");
+    });
+
+    test("TC-380: logs a loggable interval dose, but not a later dose that is still pending after it", async () => {
+      await addInterval("m-5", "Antibiotic", "08:00", 3, 60);
+      const service = buildService();
+      now = at("08:05");
+
+      const first = await service.logAllAsTaken("08:00");
+
+      expect(first.logs).toHaveLength(1);
+      expect(first.logs[0]).toMatchObject({ medication_id: "m-5", dose_index: 1, scheduled_time: "08:00" });
+      // Dose 2 is due at 9:05 AM (taken 8:05 AM + 60 min), so it is not in the 08:00 group and not due yet.
+      const today = await service.getToday();
+      const dose2 = today.view.groups.flatMap((g) => g.items).find((i) => i.doseIndex === 2);
+      expect(dose2).toMatchObject({ time: "09:05", state: "upcoming" });
+      expect(await doseLogs.listByDate(DAY)).toHaveLength(1);
+    });
+
+    test("TC-381: a later interval dose that is overdue is logged by its own group, and a pending one in that group is not", async () => {
+      const s5 = await addInterval("m-5", "Antibiotic", "08:00", 3, 60);
+      const service = buildService();
+      now = at("10:30");
+
+      // Dose 1 is overdue. Doses 2 and 3 are pending, so no group logs them yet.
+      expect((await service.logAllAsTaken("09:00")).logs).toEqual([]);
+      const result = await service.logAllAsTaken("08:00");
+      expect(result.logs.map((log) => log.dose_index)).toEqual([1]);
+
+      // Dose 2 is due at 11:30 AM, and dose 3 waits for dose 2.
+      now = at("12:45");
+      const second = await service.logAllAsTaken("11:30");
+      expect(second.logs.map((log) => log.dose_index)).toEqual([2]);
+      expect(s5).toBe("m-5-s1");
+    });
+
+    test("TC-382: Undo of 'Log all as taken' deletes only the logs that action created, even when a new interval dose follows one of them", async () => {
+      const [s1] = await addFixed("m-1", "Lisinopril", ["08:00"]);
+      await addFixed("m-2", "Metformin", ["08:00"]);
+      const s5 = await addInterval("m-5", "Antibiotic", "08:00", 3, 240);
+      const service = buildService();
+      now = at("08:05");
+      const earlier = await service.take({ medicationId: "m-1", scheduleId: s1 });
+
+      const result = await service.logAllAsTaken("08:00");
+      expect(result.logs.map((log) => log.medication_id).sort()).toEqual(["m-2", "m-5"]);
+      const intervalLog = result.logs.find((log) => log.medication_id === "m-5");
+      now = at("12:10");
+      const later = await service.take({ medicationId: "m-5", scheduleId: s5, doseIndex: 2 });
+
+      await service.undoLogAll(result.logs.map((log) => log.id));
+
+      const left = (await doseLogs.listByDate(DAY)).map((log) => log.id).sort();
+      expect(left).toEqual([earlier.id, later.id].sort());
+      expect(await doseLogs.getById(intervalLog.id)).toBeNull();
+    });
+
+    test("TC-383: undoLogAll deletes nothing when one of the ids is not today's record", async () => {
+      await addFixed("m-2", "Metformin", ["08:00"]);
+      const service = buildService();
+      const result = await service.logAllAsTaken("08:00");
+      expect(result.logs).toHaveLength(1);
+
+      await expect(service.undoLogAll([result.logs[0].id, "missing"])).rejects.toThrow(
+        "Dose record not found"
+      );
+      expect(await doseLogs.listByDate(DAY)).toHaveLength(1);
+    });
+
+    test("TC-384: logAllAsTaken runs reconcile inside one transaction and resyncs alarms once after the commit", async () => {
+      await addFixed("m-1", "Lisinopril", ["08:00"]);
+      await addFixed("m-2", "Metformin", ["08:00"]);
+      const order = [];
+      const reconciler = {
+        reconcileInTransaction: jest.fn(async () => {
+          order.push({ step: "reconcile", inTransaction: raw.inTransaction });
+        }),
+      };
+      const scheduler = {
+        resyncAll: jest.fn(async () => {
+          order.push({ step: "resync", logs: raw.prepare("SELECT COUNT(*) AS n FROM dose_logs").get().n });
+        }),
+      };
+
+      const result = await buildService({ reconciler, scheduler }).logAllAsTaken("08:00");
+
+      expect(result.logs).toHaveLength(2);
+      expect(order).toEqual([
+        { step: "reconcile", inTransaction: true },
+        { step: "resync", logs: 2 },
+      ]);
+    });
+  });
 });
