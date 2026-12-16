@@ -34,7 +34,7 @@ The actor talks only to UIController. EntityManager receives only get, persist, 
 | EntityManager | persist() | Saves records. |
 | EntityManager | remove() | Deletes records. |
 | NotificationController | requestPermission() | Creates the channel and requests notification permission. |
-| NotificationController | getReminderHealth() | Reads permission, exact-alarm, and battery status. |
+| NotificationController | getReminderHealth() | Reads permission and exact-alarm status. |
 | NotificationController | scheduleNextReminder() | Schedules a one-shot interval reminder. |
 | NotificationController | cancelReminder() | Cancels a scheduled reminder. |
 | NotificationController | resyncAll() | Rebuilds local alarms from active schedules. |
@@ -59,7 +59,7 @@ Fixed times create one schedule per time; Every N hours creates one anchor sched
 
 ### 3.3 US-03 Check reminder health
 
-Requests notification permission once, then checks permission, exact alarms and battery optimization on every launch or resume.
+Checks notification permission and exact alarms on every launch or resume. The app does not read battery optimization; Settings only shows it as a guide step. Notification permission is requested once, after the first medication is saved, or from the Today banner or Settings; the diagram still shows the request on resume and a battery optimization status read.
 
 ![US-03 Check reminder health](./diagrams/Sequence%20Diagram-us03-v1.0.png)
 

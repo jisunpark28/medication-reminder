@@ -47,7 +47,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `app/settings.js` - Permission status, reminders guide, local-only note, Reduce Motion, Safety & Privacy Notice, Privacy Policy, and version _(Completed)_
 - `docs/privacy-policy.md` - Draft privacy policy, matching the in-app Privacy Policy screen _(Completed)_
 
-**`feat/phase2-checkin-history`** _(In Review)_
+**`feat/phase2-checkin-history`** _(Merged)_
 
 - `app/` - Today check-in with Undo, next interval alarm, and History screens _(Completed)_
 
@@ -59,7 +59,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 
 ### Phase 4: Cloud & Caregiver Sync (v1.1)
 
-- `.env.example` - Environment variable template
-- `firestore.rules` - Cloud access and caregiver sharing rules
-- `functions/` - Backend/cloud sync handlers
-- `CHANGELOG.md` - v1.1 update notes
+- `.env.example` - Environment variable template _(Planned)_
+- `firestore.rules` - Cloud access and caregiver sharing rules _(Planned)_
+- `functions/` - Backend/cloud sync handlers _(Planned)_
+- `CHANGELOG.md` - v1.1 update notes _(Planned)_
