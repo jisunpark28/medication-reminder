@@ -202,4 +202,24 @@ describe("doseLogRepository", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].medication_name_snapshot).toBe("Aspirin");
   });
+  test("TC-327: updateNote stores the note and updated_at, and keeps status and taken_at", async () => {
+    await repo.create(fixedLog());
+
+    expect(await repo.updateNote("log-1", "With breakfast", LATER)).toBe(1);
+
+    const row = await repo.getById("log-1");
+    expect(row.note).toBe("With breakfast");
+    expect(row.updated_at).toBe(LATER);
+    expect(row.status).toBe("taken");
+    expect(row.taken_at).toBe(NOW);
+    expect(row.created_at).toBe(NOW);
+  });
+
+  test("TC-328: updateNote with null clears the note, and a missing id changes nothing", async () => {
+    await repo.create(fixedLog({ note: "Old note" }));
+
+    expect(await repo.updateNote("log-1", null, LATER)).toBe(1);
+    expect((await repo.getById("log-1")).note).toBeNull();
+    expect(await repo.updateNote("missing", "x", LATER)).toBe(0);
+  });
 });

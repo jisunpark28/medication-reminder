@@ -6,7 +6,7 @@
 - `docs/02-ux-ui-wireframes.md` - Screen flows, state rules, and Figma wireframes _(Completed)_
 - `docs/03-architecture-erd.md` - Local-first SQLite schema (ERD) and app architecture _(Completed)_
 - `docs/04-api-sequence-diagrams.md` - Notification, check-in, and sync sequence flows _(Completed)_
-- `docs/images/architecture_v1.1.png` - System architecture diagram _(Completed)_
+- `docs/diagrams/architecture_v1.1.png` - System architecture diagram _(Completed)_
 - `assets/` - 3D clay mascots, icons, and UI graphics _(Completed)_
 
 ### Phase 2: Local-First MVP Build
@@ -29,7 +29,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `src/services/medicationService.js` - Medication and schedule CRUD in one transaction, with schedule rules _(Completed)_
 - `src/services/doseReconciler.js` - Marks past unlogged dose slots as missed, using time helpers and repositories _(Completed)_
 
-**`feat/phase2-notifications`** _(In Review)_
+**`feat/phase2-notifications`** _(Merged)_
 
 - `app.json` - Android notification and exact alarm permissions, plus the expo-notifications plugin _(Completed)_
 - `src/domain/alarmPlan.js` - Pure alarm plan for daily and interval reminders _(Completed)_
@@ -39,7 +39,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `src/db/adapters.js` - Expo adapter queues top-level transactions _(Completed)_
 - `docs/05-test-plan.md` - Notification and start-up test cases TC-156 to TC-242 _(Completed)_
 
-**`feat/phase2-medications-ui`** _(In Review)_
+**`feat/phase2-medications-ui`** _(Merged)_
 
 - `app/` - expo-router tab navigation (Medications, Today, History) with the Figma tab icons and a Settings gear _(Completed)_
 - `app/` - Medications list, empty state, and add/edit form for fixed times and every-N-hours schedules, with soft delete _(Completed)_
@@ -47,16 +47,15 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `app/settings.js` - Permission status, reminders guide, local-only note, Reduce Motion, Safety & Privacy Notice, Privacy Policy, and version _(Completed)_
 - `docs/privacy-policy.md` - Draft privacy policy, matching the in-app Privacy Policy screen _(Completed)_
 
-**`feat/phase2-checkin-history`** _(Planned)_
+**`feat/phase2-checkin-history`** _(In Review)_
 
-- `app/` - Today check-in with Undo, next interval alarm, and History screens _(Planned)_
-- `PRIVACY_POLICY.md` - Local-only data handling draft _(Planned)_
+- `app/` - Today check-in with Undo, next interval alarm, and History screens _(Completed)_
 
 ### Phase 3: Android MVP Launch (v1.0)
 
-- `eas.json` - EAS build and release profiles
-- `PRIVACY_POLICY.md` - Finalized privacy policy for distribution
-- `CHANGELOG.md` - v1.0 release notes
+- `eas.json` - EAS build and release profiles _(Planned)_
+- `docs/privacy-policy.md` - Finalized privacy policy for distribution _(Planned)_
+- `CHANGELOG.md` - v1.0 release notes _(Planned)_
 
 ### Phase 4: Cloud & Caregiver Sync (v1.1)
 

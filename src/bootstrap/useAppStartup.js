@@ -30,8 +30,11 @@ export function useAppStartup() {
   const [dbStatus, setDbStatus] = useState("Initializing DB...");
   const [syncStatus, setSyncStatus] = useState("Alarm sync: waiting for DB...");
   const [permissionStatus, setPermissionStatus] = useState(null);
-  const [openedFrom, setOpenedFrom] = useState(null);
+  // Counts reminder taps. Each tap is a new request to open the Today tab.
+  const [openTodayRequest, setOpenTodayRequest] = useState(0);
   const [medicationService, setMedicationService] = useState(null);
+  const [checkInService, setCheckInService] = useState(null);
+  const [historyService, setHistoryService] = useState(null);
   const [osReduceMotion, setOsReduceMotion] = useState(false);
   const [motionOverride, setMotionOverride] = useState(null);
   const runtimeRef = useRef(null);
@@ -64,13 +67,9 @@ export function useAppStartup() {
     installForegroundHandler({ notifications: Notifications });
     const detachOpen = attachNotificationOpen({
       notifications: Notifications,
-      onOpenToday: ({ medicationIds }) => {
+      onOpenToday: () => {
         if (active) {
-          setOpenedFrom(
-            medicationIds.length > 0
-              ? `Opened from reminder: ${medicationIds.join(", ")}`
-              : "Opened from reminder"
-          );
+          setOpenTodayRequest((count) => count + 1);
         }
       },
     });
@@ -87,6 +86,8 @@ export function useAppStartup() {
           scheduler,
           permissions,
           medicationService: service,
+          checkInService: checkIn,
+          historyService: history,
           firstSavePermission,
           reduceMotion: reduceMotionStore,
         } = createAppServices({
@@ -104,6 +105,8 @@ export function useAppStartup() {
         );
         if (active) {
           setMedicationService(service);
+          setCheckInService(checkIn);
+          setHistoryService(history);
         }
         const runtime = createAppRuntime({
           reconciler,
@@ -180,12 +183,16 @@ export function useAppStartup() {
     permissionStatus,
     banner: getReminderBanner(permissionStatus),
     refreshPermissions,
-    openedFrom,
+    openTodayRequest,
     onBannerAction,
     afterMedicationSaved,
     timeZone: DEVICE_ZONE,
     // null until the database is open; screens wait for it before reading data.
     medicationService,
+    // null until the database is open; Today waits for it before reading or taking.
+    checkInService,
+    // null until the database is open; History waits for it before reading.
+    historyService,
     // Effective value for animations: the override if set, else the OS setting.
     reduceMotion: resolveReduceMotion({ os: osReduceMotion, override: motionOverride }),
     osReduceMotion,
