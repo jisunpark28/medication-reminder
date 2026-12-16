@@ -13,16 +13,21 @@
 // a dose card, from a tap on the card, or from "Edit time" in the snackbar.
 // It edits a draft: Cancel closes it without saving, and Save applies the
 // changes through the check-in service. Clear record deletes today's log.
-// Banner placement and notification taps (Step 6) come
-// later, so the existing reminder banner and "Opened from reminder" line stay.
+// Step 6: one banner at most, below the status header (pill and date) and above
+// the dose groups: notifications off, else exact alarm not allowed, else
+// overdue ("1 dose overdue · Tap to log", wireframe 05). "Tap to log" scrolls
+// the list to the first overdue dose; it does not log anything or open the
+// sheet. A reminder tap opens the Today tab (handled in the root layout).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useStartup } from "../../src/bootstrap/startupContext";
 import { getFormIcon } from "../../src/ui/medicationFormIcons";
 import { toTodayScreen } from "../../src/ui/todayScreenView";
+import PermissionBanner from "../../src/ui/PermissionBanner";
+import { countOverdueDoses, chooseTodayBanner, findFirstOverdueDose } from "../../src/ui/todayBanner";
 import DoseActionSheet from "../../src/ui/DoseSheetModal";
 import {
   createDoseSheetDraft,
@@ -42,6 +47,7 @@ import {
 
 const EMPTY_MASCOT = require("../../assets/capsule.png");
 const ALL_DONE_IMAGE = require("../../assets/all_done_celebration.png");
+const OVERDUE_MASCOT = require("../../assets/missed_pill.png");
 
 const PILL_TONES = {
   teal: { backgroundColor: "#E6F7F5", color: "#1E7E73" },
@@ -89,10 +95,10 @@ function AllDoneCard({ text }) {
   );
 }
 
-function DoseCard({ card, busy, onTake, onOpen }) {
+function DoseCard({ card, busy, onTake, onOpen, onLayout }) {
   const statusColor = card.state === "skipped" ? styles.skippedText : styles.mutedText;
   return (
-    <View style={styles.doseRow}>
+    <View style={styles.doseRow} onLayout={onLayout}>
       {/* Tapping the icon, name, or detail opens the dose action sheet. Take keeps its own press. */}
       <Pressable
         accessibilityRole="button"
@@ -161,9 +167,9 @@ function DoseCard({ card, busy, onTake, onOpen }) {
   );
 }
 
-function DoseGroup({ group, busy, onTake, onLogAll, onOpen }) {
+function DoseGroup({ group, busy, onTake, onLogAll, onOpen, onLayout, onCardLayout }) {
   return (
-    <View style={styles.group}>
+    <View style={styles.group} onLayout={onLayout}>
       <View style={styles.groupHeader}>
         <Text style={styles.groupTitle}>{group.title}</Text>
         {group.showLogAll ? (
@@ -181,9 +187,33 @@ function DoseGroup({ group, busy, onTake, onLogAll, onOpen }) {
         ) : null}
       </View>
       {group.cards.map((card) => (
-        <DoseCard key={card.key} card={card} busy={busy} onTake={onTake} onOpen={onOpen} />
+        <DoseCard
+          key={card.key}
+          card={card}
+          busy={busy}
+          onTake={onTake}
+          onOpen={onOpen}
+          onLayout={(event) => onCardLayout?.(card.key, event.nativeEvent.layout.y)}
+        />
       ))}
     </View>
+  );
+}
+
+// Overdue banner under the date (wireframe 05). Tapping it scrolls to the first
+// overdue dose so the user can log it there.
+function OverdueBanner({ text, onPress }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={text}
+      accessibilityHint="Scrolls to the first overdue dose"
+      onPress={onPress}
+      style={({ pressed }) => [styles.overdueBanner, pressed && styles.overdueBannerPressed]}
+    >
+      <Image source={OVERDUE_MASCOT} style={styles.overdueMascot} resizeMode="contain" />
+      <Text style={styles.overdueBannerText}>{text}</Text>
+    </Pressable>
   );
 }
 
@@ -221,7 +251,7 @@ function UndoSnackbar({ snackbar, busy, onUndo, onEditTime }) {
 
 export default function TodayScreen() {
   const router = useRouter();
-  const { dbStatus, checkInService, timeZone, banner, openedFrom, onBannerAction } = useStartup();
+  const { dbStatus, checkInService, timeZone, banner, onBannerAction, reduceMotion } = useStartup();
   const [screen, setScreen] = useState(null); // null = not loaded yet
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -229,6 +259,9 @@ export default function TodayScreen() {
   const snackbarTimer = useRef(null);
   const [sheet, setSheet] = useState(null); // draft of the dose action sheet, null = closed
   const [sheetError, setSheetError] = useState(null);
+  const scrollRef = useRef(null);
+  const groupY = useRef({}); // group time -> y inside the scroll content
+  const cardY = useRef({}); // card key -> y inside its group
 
   const clearSnackbarTimer = () => {
     if (snackbarTimer.current != null) {
@@ -438,17 +471,22 @@ export default function TodayScreen() {
     }
   };
 
-  const statusLines = (
-    <>
-      {banner.kind !== "none" && (
-        <View style={styles.banner}>
-          <Text style={styles.bannerText}>{banner.message}</Text>
-          <Button title={banner.actionLabel} onPress={() => onBannerAction(banner.action)} />
-        </View>
-      )}
-      {openedFrom ? <Text style={styles.openedFrom}>{openedFrom}</Text> : null}
-    </>
-  );
+  // The one Today banner (UX spec 5.2): permission banner first, then overdue.
+  const todayBanner = chooseTodayBanner({
+    permissionBanner: banner,
+    overdueCount: countOverdueDoses(screen),
+  });
+
+  // "Tap to log" only scrolls to the first overdue dose. It logs nothing and
+  // does not open the dose sheet.
+  const scrollToFirstOverdue = () => {
+    const target = findFirstOverdueDose(screen);
+    if (!target || !scrollRef.current) {
+      return;
+    }
+    const y = (groupY.current[target.groupTime] ?? 0) + (cardY.current[target.key] ?? 0);
+    scrollRef.current.scrollTo({ y, animated: !reduceMotion });
+  };
 
   if (dbStatus.startsWith("DB error")) {
     return (
@@ -474,19 +512,37 @@ export default function TodayScreen() {
 
   return (
     <View style={styles.screen}>
-      {statusLines}
       <StatusHeader pill={screen.pill} dateLabel={screen.dateLabel} />
+      {todayBanner.kind === "permission" ? (
+        <PermissionBanner banner={todayBanner.banner} onAction={onBannerAction} />
+      ) : null}
+      {todayBanner.kind === "overdue" ? (
+        <OverdueBanner text={todayBanner.text} onPress={scrollToFirstOverdue} />
+      ) : null}
       {screen.mode === "empty" ? (
         <EmptyState onAdd={() => router.push("/medication/new")} />
       ) : (
-        <ScrollView contentContainerStyle={styles.list}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.list}>
           {error ? <Text style={styles.errorLine}>Could not update ({error})</Text> : null}
           {screen.showAllDone ? <AllDoneCard text={screen.allDoneText} /> : null}
           {screen.mode === "no-doses" ? (
             <Text style={styles.message}>No doses scheduled today</Text>
           ) : null}
           {screen.groups.map((group) => (
-            <DoseGroup key={group.time} group={group} busy={busy} onTake={take} onLogAll={logAll} onOpen={openSheet} />
+            <DoseGroup
+              key={group.time}
+              group={group}
+              busy={busy}
+              onTake={take}
+              onLogAll={logAll}
+              onOpen={openSheet}
+              onLayout={(event) => {
+                groupY.current[group.time] = event.nativeEvent.layout.y;
+              }}
+              onCardLayout={(key, y) => {
+                cardY.current[key] = y;
+              }}
+            />
           ))}
         </ScrollView>
       )}
@@ -532,22 +588,28 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: 24,
   },
-  banner: {
-    margin: 16,
-    marginBottom: 0,
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: "#FFF4CE",
+  overdueBanner: {
+    flexDirection: "row",
     alignItems: "center",
-  },
-  bannerText: {
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  openedFrom: {
+    gap: 10,
+    minHeight: 48,
     paddingHorizontal: 20,
-    paddingTop: 8,
-    textAlign: "center",
+    paddingVertical: 10,
+    backgroundColor: "#FEF5E7",
+  },
+  overdueBannerPressed: {
+    backgroundColor: "#FBE8CC",
+  },
+  overdueMascot: {
+    width: 32,
+    height: 32,
+  },
+  overdueBannerText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
+    color: "#D9822B",
   },
   statusHeader: {
     alignItems: "center",

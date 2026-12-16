@@ -5,12 +5,14 @@
 import { Stack } from "expo-router";
 import { useAppStartup } from "../src/bootstrap/useAppStartup";
 import { StartupProvider } from "../src/bootstrap/startupContext";
+import OpenTodayFromNotification from "../src/bootstrap/OpenTodayFromNotification";
 
 export default function RootLayout() {
   const startup = useAppStartup();
 
   return (
     <StartupProvider value={startup}>
+      <OpenTodayFromNotification />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />

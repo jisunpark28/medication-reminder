@@ -30,7 +30,8 @@ export function useAppStartup() {
   const [dbStatus, setDbStatus] = useState("Initializing DB...");
   const [syncStatus, setSyncStatus] = useState("Alarm sync: waiting for DB...");
   const [permissionStatus, setPermissionStatus] = useState(null);
-  const [openedFrom, setOpenedFrom] = useState(null);
+  // Counts reminder taps. Each tap is a new request to open the Today tab.
+  const [openTodayRequest, setOpenTodayRequest] = useState(0);
   const [medicationService, setMedicationService] = useState(null);
   const [checkInService, setCheckInService] = useState(null);
   const [osReduceMotion, setOsReduceMotion] = useState(false);
@@ -65,13 +66,9 @@ export function useAppStartup() {
     installForegroundHandler({ notifications: Notifications });
     const detachOpen = attachNotificationOpen({
       notifications: Notifications,
-      onOpenToday: ({ medicationIds }) => {
+      onOpenToday: () => {
         if (active) {
-          setOpenedFrom(
-            medicationIds.length > 0
-              ? `Opened from reminder: ${medicationIds.join(", ")}`
-              : "Opened from reminder"
-          );
+          setOpenTodayRequest((count) => count + 1);
         }
       },
     });
@@ -183,7 +180,7 @@ export function useAppStartup() {
     permissionStatus,
     banner: getReminderBanner(permissionStatus),
     refreshPermissions,
-    openedFrom,
+    openTodayRequest,
     onBannerAction,
     afterMedicationSaved,
     timeZone: DEVICE_ZONE,
