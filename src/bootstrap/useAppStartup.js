@@ -35,6 +35,7 @@ export function useAppStartup() {
   const [medicationService, setMedicationService] = useState(null);
   const [checkInService, setCheckInService] = useState(null);
   const [historyService, setHistoryService] = useState(null);
+  const [onboardingService, setOnboardingService] = useState(null);
   const [osReduceMotion, setOsReduceMotion] = useState(false);
   const [motionOverride, setMotionOverride] = useState(null);
   const runtimeRef = useRef(null);
@@ -90,6 +91,7 @@ export function useAppStartup() {
           historyService: history,
           firstSavePermission,
           reduceMotion: reduceMotionStore,
+          onboardingService: onboarding,
         } = createAppServices({
           db: createExpoAdapter(db),
           notifications: Notifications,
@@ -107,6 +109,7 @@ export function useAppStartup() {
           setMedicationService(service);
           setCheckInService(checkIn);
           setHistoryService(history);
+          setOnboardingService(onboarding);
         }
         const runtime = createAppRuntime({
           reconciler,
@@ -193,6 +196,8 @@ export function useAppStartup() {
     checkInService,
     // null until the database is open; History waits for it before reading.
     historyService,
+    // null until the database is open; onboarding waits for it before saving agreement.
+    onboardingService,
     // Effective value for animations: the override if set, else the OS setting.
     reduceMotion: resolveReduceMotion({ os: osReduceMotion, override: motionOverride }),
     osReduceMotion,

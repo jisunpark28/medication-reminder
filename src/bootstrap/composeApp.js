@@ -9,6 +9,7 @@ import { createHistoryService } from "../services/historyService";
 import { createScheduleService } from "../services/scheduleService";
 import { createReduceMotionSettings } from "../accessibility/reduceMotion";
 import { createFirstSavePermission } from "../notifications/firstSavePermission";
+import { createOnboardingService } from "../services/onboardingService";
 import { createPermissions } from "../notifications/permissions";
 
 /**
@@ -68,6 +69,10 @@ export function createAppServices({ db, notifications, platform, newId, timeZone
     ...(clock ? { clock } : {}),
   });
   const reduceMotion = createReduceMotionSettings({ settings, ...(clock ? { clock } : {}) });
+  const onboardingService = createOnboardingService({
+    settings,
+    ...(clock ? { clock } : {}),
+  });
   return {
     reconciler,
     scheduler,
@@ -77,5 +82,6 @@ export function createAppServices({ db, notifications, platform, newId, timeZone
     historyService,
     firstSavePermission,
     reduceMotion,
+    onboardingService,
   };
 }
