@@ -122,6 +122,21 @@ export function createDoseLogRepository(db) {
       return result.changes;
     },
 
+    /**
+     * Set note and updated_at. Pass null to clear the note. Status and taken_at stay as they are.
+     * @param {string} id
+     * @param {string|null} note
+     * @param {string} now ISO string
+     * @returns {Promise<number>} rows changed
+     */
+    async updateNote(id, note, now) {
+      const result = await db.run(
+        "UPDATE dose_logs SET note = ?, updated_at = ? WHERE id = ?",
+        [note ?? null, now, id]
+      );
+      return result.changes;
+    },
+
     /** Hard-delete one log (Undo / Clear record). @returns {Promise<number>} rows changed */
     async remove(id) {
       const result = await db.run("DELETE FROM dose_logs WHERE id = ?", [id]);
