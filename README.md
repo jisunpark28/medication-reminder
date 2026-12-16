@@ -4,7 +4,7 @@ An Android mobile medication adherence app for patients and family caregivers, f
 
 > Not a medical device; intended as a medication reminder aid and does not provide medical advice.
 
-**Status:** Phase 2 - Local-First MVP Build (Completed) · **License:** [MIT](./LICENSE)
+**Status:** Phase 3 - Android MVP Launch (v1.0) (In progress) · **License:** [MIT](./LICENSE)
 
 ## Overview
 
@@ -31,7 +31,7 @@ Patients on daily medications often miss or delay doses, while remote family car
 | :--------------- | :-------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- | :--------- |
 | **Phase&nbsp;1** | **Design & Architecture**         | PRD, UX flows & wireframes, cloud-ready SQLite/Firestore ERD, and sequence diagrams                                                 | completed  |
 | **Phase&nbsp;2** | **Local-First MVP Build**         | Offline medication CRUD (Expo SQLite), one-tap logging, history, and Android local notifications via EAS Development Build          | completed  |
-| **Phase&nbsp;3** | **Android MVP Launch (v1.0)**     | Notification/battery QA, Play Console compliance (Closed Testing, Health Apps Declaration, Privacy Policy), and Google Play release | Planned    |
+| **Phase&nbsp;3** | **Android MVP Launch (v1.0)**     | Notification/battery QA, Play Console compliance (Closed Testing, Health Apps Declaration, Privacy Policy), and Google Play release | In process |
 | **Phase&nbsp;4** | **Cloud & Caregiver Sync (v1.1)** | Optional Firebase Auth, Firestore real-time sync, Security Rules, and caregiver invite flow                                         | Planned    |
 
 ## Tech Stack
