@@ -366,6 +366,15 @@ export function createCheckInService({
      * @param {string|null} note
      * @returns {Promise<object>} the updated log
      */
+    /**
+     * Read one of today's logs, including its note, so the dose action sheet
+     * can show the saved note. Rejects a missing log or a log from another day.
+     * @param {string} logId
+     * @returns {Promise<object>} the log
+     */
+    getLog(logId) {
+      return requireTodayLog(logId);
+    },
     async updateNote(logId, note) {
       if (note != null && typeof note !== "string") {
         fail("Note must be text");

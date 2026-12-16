@@ -9,8 +9,11 @@
 // logs the doses of that group that Take can log now, and shows
 // "2 doses taken at 8:05 AM · Undo". Undo reverts only the logs of that action.
 // A new snackbar replaces the current one and restarts the 7 seconds.
-// "Edit time" is only a label here; editing the time comes with the dose
-// action sheet (Step 5). Banner placement and notification taps (Step 6) come
+// Step 5: the dose action sheet (wireframe 07) opens from the "..." button on
+// a dose card, from a tap on the card, or from "Edit time" in the snackbar.
+// It edits a draft: Cancel closes it without saving, and Save applies the
+// changes through the check-in service. Clear record deletes today's log.
+// Banner placement and notification taps (Step 6) come
 // later, so the existing reminder banner and "Opened from reminder" line stay.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,6 +23,17 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useStartup } from "../../src/bootstrap/startupContext";
 import { getFormIcon } from "../../src/ui/medicationFormIcons";
 import { toTodayScreen } from "../../src/ui/todayScreenView";
+import DoseActionSheet from "../../src/ui/DoseSheetModal";
+import {
+  createDoseSheetDraft,
+  chooseDoseSheetStatus,
+  setDoseSheetTime,
+  setDoseSheetNote,
+  planDoseSheetSave,
+  planDoseSheetClear,
+  findCardByLogId,
+  findCardBySlot,
+} from "../../src/ui/doseActionSheet";
 import {
   SNACKBAR_DURATION_MS,
   buildTakeSnackbar,
@@ -75,25 +89,35 @@ function AllDoneCard({ text }) {
   );
 }
 
-function DoseCard({ card, busy, onTake }) {
+function DoseCard({ card, busy, onTake, onOpen }) {
   const statusColor = card.state === "skipped" ? styles.skippedText : styles.mutedText;
   return (
     <View style={styles.doseRow}>
-      <View style={styles.formTile}>
-        <Image source={getFormIcon(card.form)} style={styles.formIcon} resizeMode="contain" />
-      </View>
-      <View style={styles.copy}>
-        <View style={styles.nameRow}>
-          <Text style={styles.name}>{card.name}</Text>
-          {card.doseLabel ? <Text style={styles.doseLabel}>{card.doseLabel}</Text> : null}
-          {card.showOverdueChip ? (
-            <View style={styles.overdueChip}>
-              <Text style={styles.overdueChipText}>Overdue</Text>
-            </View>
-          ) : null}
+      {/* Tapping the icon, name, or detail opens the dose action sheet. Take keeps its own press. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={"Open " + card.name}
+        accessibilityState={{ disabled: busy }}
+        disabled={busy}
+        onPress={() => onOpen(card)}
+        style={styles.cardBody}
+      >
+        <View style={styles.formTile}>
+          <Image source={getFormIcon(card.form)} style={styles.formIcon} resizeMode="contain" />
         </View>
-        {card.detail ? <Text style={styles.detail}>{card.detail}</Text> : null}
-      </View>
+        <View style={styles.copy}>
+          <View style={styles.nameRow}>
+            <Text style={styles.name}>{card.name}</Text>
+            {card.doseLabel ? <Text style={styles.doseLabel}>{card.doseLabel}</Text> : null}
+            {card.showOverdueChip ? (
+              <View style={styles.overdueChip}>
+                <Text style={styles.overdueChipText}>Overdue</Text>
+              </View>
+            ) : null}
+          </View>
+          {card.detail ? <Text style={styles.detail}>{card.detail}</Text> : null}
+        </View>
+      </Pressable>
       {card.action === "take" ? (
         <Pressable
           accessibilityRole="button"
@@ -122,11 +146,22 @@ function DoseCard({ card, busy, onTake }) {
         </View>
       ) : null}
       {card.statusText ? <Text style={[styles.statusText, statusColor]}>{card.statusText}</Text> : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={"More actions for " + card.name}
+        accessibilityState={{ disabled: busy }}
+        disabled={busy}
+        onPress={() => onOpen(card)}
+        hitSlop={8}
+        style={styles.moreButton}
+      >
+        <Ionicons name="ellipsis-horizontal" size={22} color="#94A3B8" />
+      </Pressable>
     </View>
   );
 }
 
-function DoseGroup({ group, busy, onTake, onLogAll }) {
+function DoseGroup({ group, busy, onTake, onLogAll, onOpen }) {
   return (
     <View style={styles.group}>
       <View style={styles.groupHeader}>
@@ -146,18 +181,29 @@ function DoseGroup({ group, busy, onTake, onLogAll }) {
         ) : null}
       </View>
       {group.cards.map((card) => (
-        <DoseCard key={card.key} card={card} busy={busy} onTake={onTake} />
+        <DoseCard key={card.key} card={card} busy={busy} onTake={onTake} onOpen={onOpen} />
       ))}
     </View>
   );
 }
 
-// Dark bar above the tab bar (wireframe 04). "Edit time" is plain text for now.
-function UndoSnackbar({ snackbar, busy, onUndo }) {
+// Dark bar above the tab bar (wireframe 04). "Edit time" opens the dose sheet.
+function UndoSnackbar({ snackbar, busy, onUndo, onEditTime }) {
   return (
     <View style={styles.snackbar} accessibilityLiveRegion="polite">
       <Text style={styles.snackbarMessage}>{snackbar.message}</Text>
-      {snackbar.showEditTime ? <Text style={styles.snackbarEditTime}>Edit time</Text> : null}
+      {snackbar.showEditTime ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit time"
+          accessibilityState={{ disabled: busy }}
+          disabled={busy}
+          onPress={onEditTime}
+          hitSlop={8}
+        >
+          <Text style={styles.snackbarEditTime}>Edit time</Text>
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Undo"
@@ -181,6 +227,8 @@ export default function TodayScreen() {
   const [busy, setBusy] = useState(false);
   const [snackbar, setSnackbar] = useState(null); // null = hidden
   const snackbarTimer = useRef(null);
+  const [sheet, setSheet] = useState(null); // draft of the dose action sheet, null = closed
+  const [sheetError, setSheetError] = useState(null);
 
   const clearSnackbarTimer = () => {
     if (snackbarTimer.current != null) {
@@ -289,6 +337,107 @@ export default function TodayScreen() {
     }
   };
 
+  // Open the dose action sheet for one card. A logged dose loads its saved note.
+  const openSheet = async (card) => {
+    try {
+      const note = card.logId ? (await checkInService.getLog(card.logId)).note : null;
+      setSheetError(null);
+      setSheet(createDoseSheetDraft(card, { now: new Date().toISOString(), timeZone, note }));
+    } catch (err) {
+      setError(err.message);
+      await load();
+    }
+  };
+
+  // "Edit time" in the snackbar opens the sheet of the dose that was just taken.
+  const editTimeFromSnackbar = async () => {
+    if (!snackbar) {
+      return;
+    }
+    const card = findCardByLogId(screen, snackbar.logIds[0]);
+    hideSnackbar();
+    if (card) {
+      await openSheet(card);
+    }
+  };
+
+  const closeSheet = () => {
+    setSheet(null);
+    setSheetError(null);
+  };
+
+  // Run the steps planned by the sheet in order. A step without a logId uses
+  // the log that take or skip just made.
+  const runSheetSteps = async (steps) => {
+    let createdLogId = null;
+    for (const step of steps) {
+      const logId = step.logId ?? createdLogId;
+      if (step.type === "take") {
+        createdLogId = (await checkInService.take(step.slot)).id;
+      } else if (step.type === "skip") {
+        createdLogId = (await checkInService.skip(step.slot)).id;
+      } else if (step.type === "setStatus") {
+        await checkInService.setStatus(step.logId, step.status);
+      } else if (step.type === "editTakenAt") {
+        await checkInService.editTakenAt(logId, step.takenAt);
+      } else if (step.type === "updateNote") {
+        await checkInService.updateNote(logId, step.note);
+      } else if (step.type === "clearRecord") {
+        await checkInService.clearRecord(step.logId);
+      }
+    }
+  };
+
+  // After Save or Clear record fails partway, reopen the sheet from the
+  // reloaded list so a retry does not try to log the dose twice.
+  const refreshSheetAfterError = async (draft, message) => {
+    await load();
+    try {
+      const today = toTodayScreen(await checkInService.getToday());
+      setScreen(today);
+      const card = findCardBySlot(today, draft.slot);
+      if (card) {
+        const note = card.logId ? (await checkInService.getLog(card.logId)).note : null;
+        setSheet(createDoseSheetDraft(card, { now: new Date().toISOString(), timeZone, note }));
+      } else {
+        setSheet(null);
+      }
+    } catch (err) {
+      setSheet(null);
+    }
+    setSheetError(message);
+  };
+
+  const applySheetPlan = async (plan) => {
+    if (!plan.ok) {
+      setSheetError(plan.error);
+      return;
+    }
+    setBusy(true);
+    try {
+      await runSheetSteps(plan.steps);
+      closeSheet();
+      hideSnackbar();
+      await load();
+    } catch (err) {
+      await refreshSheetAfterError(sheet, err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveSheet = async () => {
+    if (sheet) {
+      await applySheetPlan(planDoseSheetSave(sheet, { now: new Date().toISOString(), timeZone }));
+    }
+  };
+
+  const clearSheetRecord = async () => {
+    if (sheet) {
+      await applySheetPlan(planDoseSheetClear(sheet));
+    }
+  };
+
   const statusLines = (
     <>
       {banner.kind !== "none" && (
@@ -337,11 +486,30 @@ export default function TodayScreen() {
             <Text style={styles.message}>No doses scheduled today</Text>
           ) : null}
           {screen.groups.map((group) => (
-            <DoseGroup key={group.time} group={group} busy={busy} onTake={take} onLogAll={logAll} />
+            <DoseGroup key={group.time} group={group} busy={busy} onTake={take} onLogAll={logAll} onOpen={openSheet} />
           ))}
         </ScrollView>
       )}
-      {snackbar ? <UndoSnackbar snackbar={snackbar} busy={busy} onUndo={undoSnackbar} /> : null}
+      {snackbar && !sheet ? (
+        <UndoSnackbar snackbar={snackbar} busy={busy} onUndo={undoSnackbar} onEditTime={editTimeFromSnackbar} />
+      ) : null}
+      <DoseActionSheet
+        draft={sheet}
+        busy={busy}
+        error={sheetError}
+        onStatus={(status) => {
+          setSheetError(null);
+          setSheet((draft) => chooseDoseSheetStatus(draft, status, { now: new Date().toISOString(), timeZone }));
+        }}
+        onTime={(timeKey) => {
+          setSheetError(null);
+          setSheet((draft) => setDoseSheetTime(draft, timeKey));
+        }}
+        onNote={(note) => setSheet((draft) => setDoseSheetNote(draft, note))}
+        onCancel={closeSheet}
+        onSave={saveSheet}
+        onClear={clearSheetRecord}
+      />
     </View>
   );
 }
@@ -490,6 +658,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     minHeight: 48,
+  },
+  cardBody: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 48,
+  },
+  moreButton: {
+    width: 32,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
   },
   formTile: {
     width: 40,

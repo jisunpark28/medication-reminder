@@ -89,6 +89,10 @@ export function toTodayDoseCard(item) {
     detail: item.dosage ? item.dosage + " · " + formLabel : formLabel,
     form,
     doseLabel: item.doseIndex != null ? "Dose " + item.doseIndex : null,
+    // Step 5: the dose action sheet needs the scheduled time and the log.
+    time: item.time,
+    logId: item.logId ?? null,
+    takenAt: item.takenAt ?? null,
     state: item.state,
     action: "none",
     statusText: null,
