@@ -3,7 +3,7 @@
 **Project:** medication-reminder  
 **Target Platform:** Android (Expo / React Native + Expo SQLite + Expo Notifications - v1.0)  
 **Cloud Expansion:** Firebase Auth + Cloud Firestore + Cloud Functions (v1.1 Optional)  
-**Status:** Text spec complete; notification design gated by Phase 2 spike (Phase 1 - Stage 3)
+**Status:** Completed (Phase 1 - Stage 3). The notification design was verified by the Phase 2 notification spike and built in Phase 2.
 
 ---
 
@@ -20,8 +20,8 @@ v1.0 is offline-first: all core features run with zero network and sub-200ms SQL
 | **Exact alarms & fallback** | Uses SCHEDULE_EXACT_ALARM; shows an explainer only when not allowed, falls back to inexact alarms with a Today banner, and prepares Play Console justification.                                                                                                               |
 | **Phase 2 spike (gate)**    | Verifies AlarmManager APIs (JS vs native module), exact one-shot notifications, 7-day no-launch/reboot reliability (14-day rolling fallback), and minSdk across Android 12 or lower / 13 / 14+.                                                                               |
 | **Sync engine**             | resyncAll() groups v_active_schedules into dose-HH:mm notifications (fixed times + interval dose 1), adds one-shots for today's interval doses 2+, set once the previous dose is logged (dose-{medicationId}-{date}-{index}), diffs (id, time, body, channel), and retries on launch/resume without rolling back SQLite. |
-| **Privacy & limits**        | Lock-screen shows generic text by default (body-only toggle, never switches channels); allowBackup=false; closed-app revocation/force-stop noted in Settings.                                                                                                                 |
-| **Midnight refresh**        | Midnight timer or AppState change refreshes Today and runs reconciliation if the app stays open past midnight.                                                                                                                                                                |
+| **Privacy & limits**        | Lock-screen shows generic text (the opt-in to show medication names is deferred and is not in the app; the channel stays PRIVATE); allowBackup=false; closed-app revocation/force-stop noted in Settings.                                                                                                                 |
+| **Midnight refresh**        | While Today is focused and the app is in the foreground, the list reloads every 30 seconds, and it reloads right away when the app returns to the foreground, so the new day appears within 30 seconds after midnight. Today does not run reconciliation. Missed records for the day that ended are written by reconcile at app start, when History loads, and before a dose or medication change.                                                                                                                                                                |
 
 ### 1.2 Today Slots, Reconciliation & Guards
 

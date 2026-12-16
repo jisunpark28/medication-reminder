@@ -3,7 +3,7 @@
 **Project:** medication-reminder  
 **Target Platform:** Android (Expo / React Native + SQLite - Local-First MVP v1.0)  
 **Design Tool:** [Figma - Medication Reminder Wireframes (v1.0)](https://www.figma.com/design/oJ373Yu9cr2wfTjhQWRjCd/Medication-Reminder-%E2%80%94-Wireframes--v1.0-?node-id=0-1) (390×844 mobile frames)  
-**Status:** Text spec updated (Phase 1 - Stage 2). Figma frames pending sync after the Phase 2 notification spike (permission flow screens will be added then). Frames 10/11 show fixed times only; the interval-dosing form is added in the same Figma pass.
+**Status:** Text spec updated (Phase 1 - Stage 2). The previews in docs/wireframes_v1.0/ are exported from the current Figma frames, including frame 15 (Medications - Add Form - Every N hours), and use 12-hour times (h:mm AM/PM). Separate permission flow screens were not added to Figma; the notification permission prompt is the Android system dialog shown on the first medication save.
 
 ---
 
@@ -40,14 +40,11 @@
 
 - **Tabs (left → right):** Medications - Today - History
 - **Today icon:**
-  - Default mascot for On Track, All Done, and when inactive on other tabs.
-  - Due Now: 1.5–2s wave (2–3 cycles), then a static raised-hand pose; Reduce Motion uses the static pose only.
-  - Overdue: static raised hand, no animation.
+  - One static icon for every Today state and when inactive on other tabs. The wave and raised-hand poses are not implemented.
 - **Settings:** Top-right gear on all three tabs.
 - **Undo snackbar:** 6–8s above the tab bar.
   - Single check-in: "Taken at 8:05 AM · Edit time · Undo"
   - Group ("Log all as taken"): "2 doses taken at 8:05 AM · Undo" - completes pending items only; Undo reverts only those new completions.
-  - Guidance: "You can also clear today's record in History."
 
 ---
 
@@ -92,7 +89,7 @@ Week navigator: no future weeks; past capped at the earliest record's week.
 
 ### 5.6 Settings
 
-- "Reminders not firing?" guide; lock-screen medication name OFF by default.
+- "Reminders not firing?" guide. The lock-screen medication name setting is deferred and is not in the app; lock-screen text stays generic.
 - Reduce Motion synced with the OS.
 - Local-only note: v1.0 data does not transfer when switching phones.
 
@@ -120,9 +117,9 @@ Week navigator: no future weeks; past capped at the earliest record's week.
 | :------------------------------------------------------------------: | :-----------------------------------------------------------------: | :---------------------------------------------------------------------: |
 | <img src="./wireframes_v1.0/08-medications-empty.png" width="220" /> | <img src="./wireframes_v1.0/09-medications-list.png" width="220" /> | <img src="./wireframes_v1.0/10-medications-add-form.png" width="220" /> |
 
-|                           11. Edit Medication                            |     |     |
-| :----------------------------------------------------------------------: | :-: | :-: |
-| <img src="./wireframes_v1.0/11-medications-edit-form.png" width="220" /> |     |     |
+|                           11. Edit Medication                            |                  15. Add Medication (Every N hours)                  |
+| :----------------------------------------------------------------------: | :------------------------------------------------------------------: |
+| <img src="./wireframes_v1.0/11-medications-edit-form.png" width="220" /> | <img src="./wireframes_v1.0/15-medications-add-form-every-n-hours.png" width="220" /> |
 
 ### History & Settings
 

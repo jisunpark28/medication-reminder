@@ -31,7 +31,7 @@
 
 - **First-Launch Disclaimer & Privacy Notice:** Non-medical use notice and local data consent before entering the app.
 - **Medication & Schedule CRUD:** Add, edit, pause/resume, and delete medications (name, form, dosage, instructions, prescriber) and reminders stored locally via **Expo SQLite**, as either fixed daily times or interval-based dosing (doses per day + interval, entered as prescribed).
-- **Reliable Local Android Notifications:** Grouped daily alarms plus one-shot alarms for interval doses, scheduled and resynced via **expo-notifications**, with exact-alarm/battery status checks and privacy-safe lock-screen copy by default.
+- **Reliable Local Android Notifications:** Grouped daily alarms plus one-shot alarms for interval doses, scheduled and resynced via **expo-notifications**, with notification and exact-alarm status checks and privacy-safe lock-screen copy by default.
 - **One-Tap Check-In, Undo & Dose Logs:** Mark scheduled doses as `Taken` (with optional timestamp edit or note) or `Skipped`, undo recent check-ins, and automatically reconcile unlogged past doses as `Missed`.
 - **Adherence History:** Review weekly and daily past dose records offline with preserved medication snapshots.
 
@@ -82,8 +82,8 @@
 - **Story:** As a patient, I want my phone to notify me reliably at my scheduled time even when I am offline, without exposing medication names on my lock screen by default.
 - **Acceptance Criteria:**
   - App creates the Android notification channel before requesting `POST_NOTIFICATIONS` permission with a clear rationale prompt.
-  - Notifications are grouped per unique reminder time (`dose-HH:mm`); interval doses 2+ use one-shot notifications scheduled once the previous dose is logged. All show generic lock-screen text by default (with an opt-in setting to show medication names).
-  - App checks notification permission, `SCHEDULE_EXACT_ALARM` availability, and battery optimization state on launch/resume, surfacing issues in `Settings` and the `Today` banner (including an `Exact alarm not allowed` banner when exact alarms are not granted; reminders continue as inexact and may arrive late).
+  - Notifications are grouped per unique reminder time (`dose-HH:mm`); interval doses 2+ use one-shot notifications scheduled once the previous dose is logged. All show generic lock-screen text. The opt-in setting to show medication names is deferred and is not in the app.
+  - App checks notification permission and `SCHEDULE_EXACT_ALARM` availability on launch/resume, surfacing issues in `Settings` and the `Today` banner (including an `Exact alarm not allowed` banner when exact alarms are not granted; reminders continue as inexact and may arrive late). The app does not read battery optimization; the Settings "Reminders not firing?" guide only lists it as a check step.
   - Tapping a notification opens the app directly to `Today`.
 
 ### US-04: One-Tap Check-In, Missed Reconciliation & History Review (v1.0)

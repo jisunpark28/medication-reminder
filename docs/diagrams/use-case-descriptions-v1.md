@@ -200,14 +200,14 @@ SYD466 Class Work 3 format. Use case names match the v1.0 Use Case Diagram. Data
 | **Actors** | User, Android System |
 | **Related Use Cases** | None |
 | **Preconditions** | A reminder has been scheduled (via Resync alarms). A Medication is active. |
-| **Post Conditions** | The user has been notified at or near the scheduled time. If the user opens the reminder, Today is shown. Lock-screen text is generic unless AppSettings.showMedNameOnLockScreen is on. |
+| **Post Conditions** | The user has been notified at or near the scheduled time. If the user opens the reminder, Today is shown. Lock-screen text is generic. The opt-in to show medication names is deferred and is not in the app. |
 | **Exception Conditions** | Notification permission is off: the reminder is not presented; the issue is shown later in Settings and on the Today banner. Exact alarms are not allowed: the reminder may arrive late (inexact). The app was force-stopped or battery optimization blocked delivery: the reminder may not fire; guidance is in Settings. |
 
 ### Flow of Activities
 
 | Step | Actor | System |
 | ---: | :--- | :--- |
-| 1 | Android System reaches the scheduled reminder time. | Presents the reminder through Android System. Groups notifications that share the same clock time. Later interval doses use a one-shot reminder scheduled after the previous dose is logged. Lock-screen text is generic unless showMedNameOnLockScreen is on. Works with no network connection. |
+| 1 | Android System reaches the scheduled reminder time. | Presents the reminder through Android System. Groups notifications that share the same clock time. Later interval doses use a one-shot reminder scheduled after the previous dose is logged. Lock-screen text is generic. The opt-in to show medication names is deferred and is not in the app. Works with no network connection. |
 | 2 | User receives the reminder and may request to open it. | Opens Today. |
 
 ---
@@ -222,18 +222,18 @@ SYD466 Class Work 3 format. Use case names match the v1.0 Use Case Diagram. Data
 | **Triggering Event** | The user wants to review reminder health or change app preferences, or the app is launched or resumed and reminder health must be checked. |
 | **Brief Description** | Allows the User to check notification and alarm health with Android System and to change reminder and display preferences. |
 | **Actors** | User, Android System |
-| **Related Use Cases** | Includes Resync alarms when showMedNameOnLockScreen changes. |
+| **Related Use Cases** | None |
 | **Preconditions** | The user has accepted the privacy notice. |
-| **Post Conditions** | Reminder health is known and presented. AppSettings may be updated (showMedNameOnLockScreen, notificationPermissionAskedAt, and the Reduce Motion preference). If showMedNameOnLockScreen changed, scheduled notification text has been resynced. Re-reading the notice does not change onboardingAcceptedAt. |
+| **Post Conditions** | Reminder health is known and presented. AppSettings may be updated (notificationPermissionAskedAt and the Reduce Motion preference). The lock-screen medication name setting is deferred and is not in the app, so lock-screen text stays generic. Re-reading the notice does not change onboardingAcceptedAt. |
 | **Exception Conditions** | The user declines notification permission: notificationPermissionAskedAt is still recorded; reminders will not fire; a banner can appear on Today. Exact alarms are not allowed: reminders continue as inexact and may arrive late. The user leaves Settings without changing a preference. |
 
 ### Flow of Activities
 
 | Step | Actor | System |
 | ---: | :--- | :--- |
-| 1 | User resumes the app or opens Settings. | Reads AppSettings and requests reminder health from Android System: notification permission, exact-alarm allowance, and battery optimization state. If notificationPermissionAskedAt is empty and at least one Medication exists, creates the notification channel, then requests notification permission (skipped on Android 12 or lower) and records notificationPermissionAskedAt. |
-| 2 | Android System returns permission, exact-alarm, and battery status. | Presents current status and reliability guidance, including when exact alarms are not allowed. |
-| 3 | User may turn showMedNameOnLockScreen on or off, change the Reduce Motion preference, or re-read the safety and privacy notice. | Saves the AppSettings change. If showMedNameOnLockScreen changed, includes Resync alarms so already scheduled notifications use the new lock-screen text. Re-reading the notice does not change onboardingAcceptedAt. |
+| 1 | User resumes the app or opens Settings. | Reads AppSettings and requests reminder health from Android System: notification permission and exact-alarm allowance. Battery optimization is not read; Settings only shows it as a guide step. Resume and Settings only read the reminder status. Notification permission is requested once, after the first medication is saved (skipped on Android 12 or lower), or when the user taps the banner or Settings action; notificationPermissionAskedAt is recorded then. |
+| 2 | Android System returns permission and exact-alarm status. | Presents current status and reliability guidance, including when exact alarms are not allowed. |
+| 3 | User may change the Reduce Motion preference or re-read the safety and privacy notice. | Saves the AppSettings change. The lock-screen medication name setting is deferred and is not in the app. Re-reading the notice does not change onboardingAcceptedAt. |
 
 ---
 
@@ -267,16 +267,16 @@ Short description: this is an included use case.
 | | |
 | :--- | :--- |
 | **Use Case Name** | Resync alarms |
-| **Triggering Event** | A Medication, schedule, today's dose record, or lock-screen reminder setting has changed and local alarms must be updated. |
+| **Triggering Event** | A Medication, schedule, or today's dose record has changed and local alarms must be updated. |
 | **Brief Description** | Rebuilds local Android reminders from active schedules and today's pending interval doses so alarms match the current records. |
 | **Actors** | Android System (the included use case talks to the device notification service) |
-| **Related Use Cases** | Included by Manage medications, Pause or resume medication, Take or skip dose, and Change dose record. Also used when Change settings updates showMedNameOnLockScreen. |
+| **Related Use Cases** | Included by Manage medications, Pause or resume medication, Take or skip dose, and Change dose record. |
 | **Preconditions** | The base use case has persisted its changes and, where required, reconciled past unlogged days. |
-| **Post Conditions** | Android reminders match active Medication and MedicationSchedule records and today's pending later interval doses. Lock-screen text is generic unless showMedNameOnLockScreen is on. Saved records are left in place even if scheduling fails. |
+| **Post Conditions** | Android reminders match active Medication and MedicationSchedule records and today's pending later interval doses. Lock-screen text is generic. The opt-in to show medication names is deferred and is not in the app. Saved records are left in place even if scheduling fails. |
 | **Exception Conditions** | Android System cannot schedule a reminder (permission off, exact alarm not allowed, or battery restrictions). Saved Medication, MedicationSchedule, and DoseLog records are not rolled back. The sync is retried on the next launch or resume. Reminders may be missing or late. |
 
 ### Flow of Activities
 
 | Step | Actor | System |
 | ---: | :--- | :--- |
-| 1 | The base use case continues. | Builds reminders from active Medication and MedicationSchedule records: one grouped reminder per unique timeOfDay (fixed times and interval dose 1), plus one-shot reminders for today's pending later interval doses. Uses generic lock-screen text unless showMedNameOnLockScreen is on. Updates Android System so the scheduled set matches this list. If scheduling fails, leaves saved records in place and retries on the next launch or resume. |
+| 1 | The base use case continues. | Builds reminders from active Medication and MedicationSchedule records: one grouped reminder per unique timeOfDay (fixed times and interval dose 1), plus one-shot reminders for today's pending later interval doses. Uses generic lock-screen text. The opt-in to show medication names is deferred and is not in the app. Updates Android System so the scheduled set matches this list. If scheduling fails, leaves saved records in place and retries on the next launch or resume. |
