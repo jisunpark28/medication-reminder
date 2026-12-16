@@ -3,9 +3,11 @@
 // works no matter which screen is open:
 // - cold start: the tap that launched the app is counted by useAppStartup; if
 //   the navigator is not ready yet, the request waits until it is;
-// - another tab: dismissTo switches the tab to Today;
-// - a stack screen on top (Settings, a medication form): dismissTo pops it back
+// - another tab: navigate switches the tab to Today;
+// - a stack screen on top (Settings, a medication form): navigate pops it back
 //   to the tabs and then shows Today.
+// navigate is used instead of dismissTo: the tab navigator ignores the POP_TO
+// action that dismissTo sends, so a tap left Medications selected.
 // A normal launch has no request, so it keeps opening the first tab.
 
 import { useEffect, useRef } from "react";

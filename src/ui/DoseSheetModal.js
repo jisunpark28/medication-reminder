@@ -10,6 +10,7 @@
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { parseTimeKey, toTimeKey } from "../domain/time";
+import { getDoseSheetLocks } from "./doseActionSheet";
 
 function openTimePicker(currentTime, onPick) {
   const minutes = parseTimeKey(currentTime);
@@ -47,7 +48,7 @@ function StatusOption({ label, selected, disabled, onPress }) {
  */
 export default function DoseActionSheet({ draft, busy, error, onStatus, onTime, onNote, onCancel, onSave, onClear }) {
   const visible = draft != null;
-  const locked = busy || (draft != null && !draft.canSave);
+  const { editDisabled, saveDisabled } = getDoseSheetLocks(draft, busy);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
       {draft ? (
@@ -66,13 +67,13 @@ export default function DoseActionSheet({ draft, busy, error, onStatus, onTime, 
                 <StatusOption
                   label="Taken"
                   selected={draft.status === "taken"}
-                  disabled={locked}
+                  disabled={editDisabled}
                   onPress={() => onStatus("taken")}
                 />
                 <StatusOption
                   label="Skipped"
                   selected={draft.status === "skipped"}
-                  disabled={locked}
+                  disabled={editDisabled}
                   onPress={() => onStatus("skipped")}
                 />
               </View>
@@ -83,8 +84,8 @@ export default function DoseActionSheet({ draft, busy, error, onStatus, onTime, 
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={"Actual intake time, " + draft.timeLabel}
-                    accessibilityState={{ disabled: locked }}
-                    disabled={locked}
+                    accessibilityState={{ disabled: editDisabled }}
+                    disabled={editDisabled}
                     onPress={() => openTimePicker(draft.timeKey, onTime)}
                     style={styles.input}
                   >
@@ -101,7 +102,7 @@ export default function DoseActionSheet({ draft, busy, error, onStatus, onTime, 
                   onChangeText={onNote}
                   placeholder="Add a short note"
                   placeholderTextColor="#94A3B8"
-                  editable={!locked}
+                  editable={!editDisabled}
                   style={[styles.input, styles.inputText]}
                 />
               </View>
@@ -134,14 +135,14 @@ export default function DoseActionSheet({ draft, busy, error, onStatus, onTime, 
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Save"
-                  accessibilityState={{ disabled: locked }}
-                  disabled={locked}
+                  accessibilityState={{ disabled: saveDisabled }}
+                  disabled={saveDisabled}
                   onPress={onSave}
                   style={({ pressed }) => [
                     styles.button,
                     styles.saveButton,
                     pressed && styles.savePressed,
-                    locked && styles.saveDisabled,
+                    saveDisabled && styles.saveDisabled,
                   ]}
                 >
                   <Text style={styles.saveText}>Save</Text>

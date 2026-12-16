@@ -1,11 +1,11 @@
 import { planNotificationTodayNavigation, TODAY_HREF } from "../notificationTodayNavigation";
 
 describe("planNotificationTodayNavigation", () => {
-  test("TC-416: a new reminder tap opens the Today tab with dismissTo", () => {
+  test("TC-416: a new reminder tap opens the Today tab with navigate", () => {
     expect(TODAY_HREF).toBe("/today");
     expect(
       planNotificationTodayNavigation({ requestId: 1, handledRequestId: 0, navigationReady: true })
-    ).toEqual({ navigate: true, href: "/today", method: "dismissTo" });
+    ).toEqual({ navigate: true, href: "/today", method: "navigate" });
   });
 
   test("TC-417: a cold-start tap waits until the root navigator is ready", () => {
@@ -15,7 +15,7 @@ describe("planNotificationTodayNavigation", () => {
     // Once the navigator is ready, the same waiting request navigates.
     expect(
       planNotificationTodayNavigation({ requestId: 1, handledRequestId: 0, navigationReady: true })
-    ).toEqual({ navigate: true, href: "/today", method: "dismissTo" });
+    ).toEqual({ navigate: true, href: "/today", method: "navigate" });
   });
 
   test("TC-418: a request that was already handled does not navigate again", () => {
@@ -34,6 +34,11 @@ describe("planNotificationTodayNavigation", () => {
   test("TC-420: a later tap is a new request and navigates to Today again", () => {
     expect(
       planNotificationTodayNavigation({ requestId: 3, handledRequestId: 2, navigationReady: true })
-    ).toEqual({ navigate: true, href: "/today", method: "dismissTo" });
+    ).toEqual({ navigate: true, href: "/today", method: "navigate" });
+  });
+  test("TC-452: a reminder tap navigates to Today with navigate, which tab navigators handle (dismissTo left Medications selected)", () => {
+    const plan = planNotificationTodayNavigation({ requestId: 1, handledRequestId: 0, navigationReady: true });
+    expect(plan.method).toBe("navigate");
+    expect(plan.href).toBe("/today");
   });
 });

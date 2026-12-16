@@ -20,12 +20,14 @@
 // sheet. A reminder tap opens the Today tab (handled in the root layout).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useStartup } from "../../src/bootstrap/startupContext";
 import { getFormIcon } from "../../src/ui/medicationFormIcons";
 import { toTodayScreen } from "../../src/ui/todayScreenView";
+import { splitDoseCardStatus } from "../../src/ui/doseCardLayout";
+import { createTodayAutoRefresh } from "../../src/ui/todayAutoRefresh";
 import PermissionBanner from "../../src/ui/PermissionBanner";
 import { countOverdueDoses, chooseTodayBanner, findFirstOverdueDose } from "../../src/ui/todayBanner";
 import DoseActionSheet from "../../src/ui/DoseSheetModal";
@@ -97,6 +99,8 @@ function AllDoneCard({ text }) {
 
 function DoseCard({ card, busy, onTake, onOpen, onLayout }) {
   const statusColor = card.state === "skipped" ? styles.skippedText : styles.mutedText;
+  // A pending dose moves its status under the form detail so the name keeps its width.
+  const status = splitDoseCardStatus(card);
   return (
     <View style={styles.doseRow} onLayout={onLayout}>
       {/* Tapping the icon, name, or detail opens the dose action sheet. Take keeps its own press. */}
@@ -122,6 +126,9 @@ function DoseCard({ card, busy, onTake, onOpen, onLayout }) {
             ) : null}
           </View>
           {card.detail ? <Text style={styles.detail}>{card.detail}</Text> : null}
+          {status.inCopy ? (
+            <Text style={[styles.detail, statusColor]}>{status.inCopy}</Text>
+          ) : null}
         </View>
       </Pressable>
       {card.action === "take" ? (
@@ -151,7 +158,7 @@ function DoseCard({ card, busy, onTake, onOpen, onLayout }) {
           <Ionicons name="checkmark" size={24} color="#FFFFFF" />
         </View>
       ) : null}
-      {card.statusText ? <Text style={[styles.statusText, statusColor]}>{card.statusText}</Text> : null}
+      {status.onSide ? <Text style={[styles.statusText, statusColor]}>{status.onSide}</Text> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={"More actions for " + card.name}
@@ -300,9 +307,35 @@ export default function TodayScreen() {
     }
   }, [checkInService]);
 
+  // While Today stays open, reload every 30 seconds and on return to the
+  // foreground, so Upcoming, Due Now, Overdue, and a new day follow the clock
+  // without leaving the tab (src/ui/todayAutoRefresh.js).
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const autoRefreshRef = useRef(null);
+  if (autoRefreshRef.current == null) {
+    autoRefreshRef.current = createTodayAutoRefresh({ reload: () => loadRef.current() });
+  }
+
+  useEffect(() => {
+    const autoRefresh = autoRefreshRef.current;
+    autoRefresh.setAppActive(AppState.currentState == null || AppState.currentState === "active");
+    const subscription = AppState.addEventListener("change", (next) => {
+      autoRefresh.setAppActive(next === "active");
+    });
+    return () => {
+      subscription.remove();
+      autoRefresh.stop();
+    };
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       load();
+      autoRefreshRef.current.setFocused(true);
+      return () => {
+        autoRefreshRef.current.setFocused(false);
+      };
     }, [load])
   );
 

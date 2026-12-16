@@ -178,6 +178,23 @@ export function planDoseSheetSave(draft, { now, timeZone }) {
 }
 
 /**
+ * Which controls of the shared dose sheet are disabled.
+ * Save is disabled while a save is running and while the draft does not allow
+ * Save yet. Taken, Skipped, the intake time, and the note are disabled only
+ * while a save is running or when the dose is blocked (a pending interval
+ * dose, which shows blockedMessage). A past Missed record starts with
+ * canSave false until Taken or Skipped is chosen, so its choices stay enabled.
+ * @param {object|null} draft
+ * @param {boolean} busy
+ * @returns {{ editDisabled: boolean, saveDisabled: boolean }}
+ */
+export function getDoseSheetLocks(draft, busy) {
+  const editDisabled = Boolean(busy) || (draft != null && draft.blockedMessage != null);
+  const saveDisabled = editDisabled || (draft != null && !draft.canSave);
+  return { editDisabled, saveDisabled };
+}
+
+/**
  * Clear record deletes today's log. It is only available for a logged dose.
  */
 export function planDoseSheetClear(draft) {
