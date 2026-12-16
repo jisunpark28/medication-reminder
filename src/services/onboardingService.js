@@ -11,6 +11,14 @@ import { needsOnboarding } from "../domain/onboarding";
 export function createOnboardingService({ settings, clock = () => new Date().toISOString() }) {
   return {
     /**
+     * Read the settings row so start-up can decide whether the first-launch
+     * notice is needed. Read-only: it never writes and asks no permission.
+     * @returns {Promise<object | null>}
+     */
+    async readSettings() {
+      return settings.get();
+    },
+    /**
      * @returns {Promise<string | null>} the saved acceptance time
      */
     async accept() {

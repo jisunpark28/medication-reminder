@@ -1,11 +1,12 @@
 // First-launch Safety & Privacy Notice (wireframe 01, US-01).
 // Shown before the main tabs until the user taps "Agree & Continue".
 // It never asks for notification permission, battery guidance, or caregiver sharing.
-// Step 4 decides when this screen is the first screen. Until then it is only a route.
+// OnboardingGate in the root layout shows this screen first until the user agrees.
+// Android back leaves the app instead of opening the tabs before agreement.
 
-import { useRef, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useNavigation, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { NOTICE_CARDS } from "../src/content/safetyNotice";
 import { useStartup } from "../src/bootstrap/startupContext";
@@ -15,7 +16,8 @@ const MASCOT = require("../assets/capsule.png");
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { onboardingService } = useStartup();
+  const { onboardingService, markOnboardingAccepted } = useStartup();
+  const navigation = useNavigation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const busyRef = useRef(false);
@@ -28,7 +30,13 @@ export default function OnboardingScreen() {
     setBusy(true);
     setError(null);
     const result = await agreeAndContinue({
-      accept: onboardingService ? () => onboardingService.accept() : null,
+      accept: onboardingService
+        ? async () => {
+            await onboardingService.accept();
+            // Tell the gate before Today opens, so it does not send the user back here.
+            markOnboardingAccepted?.();
+          }
+        : null,
       goToToday: () => router.replace("/today"),
     });
     if (!result.ok) {
@@ -37,6 +45,24 @@ export default function OnboardingScreen() {
       setBusy(false);
     }
   };
+
+  // If another screen is below the notice (for example the tabs from a cold start),
+  // Android back would reveal it. Leave the app instead, until the user agrees.
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      // Only while the notice is on top; back from the Privacy Policy returns to the notice.
+      if (!navigation.isFocused()) {
+        return false;
+      }
+      const stack = navigation.getParent() ?? navigation;
+      if (stack.canGoBack()) {
+        BackHandler.exitApp();
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [navigation]);
 
   return (
     <View style={styles.screen}>

@@ -42,3 +42,48 @@ describe("planNotificationTodayNavigation", () => {
     expect(plan.href).toBe("/today");
   });
 });
+
+describe("planNotificationTodayNavigation and the onboarding gate", () => {
+  test("TC-487: before agreement, a reminder tap does not open Today", () => {
+    expect(
+      planNotificationTodayNavigation({
+        requestId: 1,
+        handledRequestId: 0,
+        navigationReady: true,
+        gateStatus: "needed",
+      })
+    ).toEqual({ navigate: false });
+  });
+
+  test("TC-488: while settings are loading, a reminder tap waits and does not open Today", () => {
+    expect(
+      planNotificationTodayNavigation({
+        requestId: 1,
+        handledRequestId: 0,
+        navigationReady: true,
+        gateStatus: "loading",
+      })
+    ).toEqual({ navigate: false });
+  });
+
+  test("TC-489: after agreement, a reminder tap opens Today as before", () => {
+    expect(
+      planNotificationTodayNavigation({
+        requestId: 1,
+        handledRequestId: 0,
+        navigationReady: true,
+        gateStatus: "done",
+      })
+    ).toEqual({ navigate: true, href: "/today", method: "navigate" });
+  });
+
+  test("TC-490: a tap held before agreement opens Today once onboarding is done", () => {
+    const tap = { requestId: 1, handledRequestId: 0, navigationReady: true };
+    expect(planNotificationTodayNavigation({ ...tap, gateStatus: "needed" })).toEqual({ navigate: false });
+    expect(planNotificationTodayNavigation({ ...tap, gateStatus: "done" })).toEqual({
+      navigate: true,
+      href: "/today",
+      method: "navigate",
+    });
+  });
+});

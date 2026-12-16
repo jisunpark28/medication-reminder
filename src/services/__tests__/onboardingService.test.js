@@ -59,3 +59,38 @@ describe("onboardingService.accept", () => {
     expect(after.last_reconciled_date).toBe(before.last_reconciled_date);
   });
 });
+
+describe("onboardingService.readSettings", () => {
+  let raw;
+  let settings;
+
+  beforeEach(() => {
+    const opened = openTestDatabase();
+    raw = opened.raw;
+    settings = createSettingsRepository(opened.db);
+  });
+
+  afterEach(() => {
+    raw.close();
+  });
+
+  test("TC-491: readSettings returns the settings row, which needs onboarding before accept", async () => {
+    const service = createOnboardingService({ settings, clock: () => NOW });
+
+    const row = await service.readSettings();
+
+    expect(row.id).toBe("local");
+    expect(row.onboarding_accepted_at).toBe(null);
+    expect(needsOnboarding(row)).toBe(true);
+  });
+
+  test("TC-492: readSettings after accept returns the saved acceptance time", async () => {
+    const service = createOnboardingService({ settings, clock: () => NOW });
+    await service.accept();
+
+    const row = await service.readSettings();
+
+    expect(row.onboarding_accepted_at).toBe(NOW);
+    expect(needsOnboarding(row)).toBe(false);
+  });
+});
