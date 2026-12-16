@@ -38,4 +38,13 @@ describe("privacy policy text", () => {
     expect(text).toContain("POST_NOTIFICATIONS");
     expect(text).not.toContain("\u2014");
   });
+
+  test("TC-493: the finalized policy names dose notes and the settings saved on this device", () => {
+    const text = toPrivacyMarkdown(PRIVACY_POLICY);
+
+    expect(text).toContain("any note you add");
+    expect(text).toContain("when you accepted the first-launch notice");
+    expect(text).toContain("Reduce Motion");
+    expect(text).toContain("Last updated: 2026-12-16");
+  });
 });
