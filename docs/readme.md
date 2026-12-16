@@ -47,10 +47,9 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `app/settings.js` - Permission status, reminders guide, local-only note, Reduce Motion, Safety & Privacy Notice, Privacy Policy, and version _(Completed)_
 - `docs/privacy-policy.md` - Draft privacy policy, matching the in-app Privacy Policy screen _(Completed)_
 
-**`feat/phase2-checkin-history`** _(Planned)_
+**`feat/phase2-checkin-history`** _(In Review)_
 
-- `app/` - Today check-in with Undo, next interval alarm, and History screens _(Planned)_
-- `PRIVACY_POLICY.md` - Local-only data handling draft _(Planned)_
+- `app/` - Today check-in with Undo, next interval alarm, and History screens _(Completed)_
 
 ### Phase 3: Android MVP Launch (v1.0)
 

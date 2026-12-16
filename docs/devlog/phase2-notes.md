@@ -393,3 +393,83 @@ Things to remember:
 - Tests: 36 suites, 317 tests, all passing with `npm test`. The Android export bundles. The Step 9 device tests (D1 to D14, including the S3 reboot test) are not run yet.
 - Deferred: active-first sorting and swipe-to-delete (backlog); the Today and History screens stay placeholders for `feat/phase2-checkin-history`; the lock-screen medication name setting.
 - Next branch: `feat/phase2-checkin-history`.
+
+## checkin-history Step 8 - Device tests and wrap-up
+
+- Emulator: emulator-5554. The emulator date during these checks was Wednesday, Dec 9, 2026, time zone America/New_York.
+- Check-in: saving Taken from the dose action sheet worked for an upcoming dose. Today then showed All Done and "All doses logged today".
+- Take: a Due Now dose showed the snackbar "Taken at 7:25 PM" with Edit time and Undo.
+- Undo: an earlier tap happened after the snackbar had closed, so it was not counted. On the retry, Undo was tapped while the snackbar was still visible. The card returned to Take, Today showed Due Now, and dose_logs was empty.
+- Log all as taken: the 7:25 PM group logged Step8Fixed as Taken. The snackbar said "1 dose taken at 7:31 PM" with Undo.
+- Interval next dose: before dose 1 was logged, the scheduled requests were dose-19:25, dose-19:30, and dose-08:00, and there was no next interval alarm. After Step8Interval dose 1 was logged at 7:31 PM, dose 2 changed from "Pending - after dose 1" to "Upcoming · 8:31 PM". A new request dose-3ef375ac-5bbe-4098-b149-680d8be8ed21-2026-12-09-2 was scheduled, with an alarm at 8:31:40 PM on Dec 9, 2026, one hour after taken_at.
+- History: the empty state was seen before any log. After the logs, Wednesday, Dec 9 listed "7:25 PM · Step8Fixed" Taken at 7:31 PM and "7:30 PM · Step8Interval" Dose 1 Taken at 7:31 PM. The day was announced as "all doses taken". Previous week and Next week were both disabled. Clear record had earlier removed a log and returned History to the empty state.
+- Notification tap: with Medications open, tapping the posted dose-19:25 reminder and later the dose-19:30 reminder dismissed the notification and left Medications selected. From the background, tapping dose-19:38 brought the app forward on Medications, not Today. The deep link medicationreminder://today did open Today, so the Today route itself works.
+- Cold start tap: not verified. Force-stopping the app removed the posted dose-19:44 notification before it could be tapped.
+- Layout bug: a pending interval Dose 2 card squeezes the name, "Dose 2", and "Tablet" into a narrow vertical column, about one or two letters per line. The disabled Take button and "Pending - after dose 1" stay on one row.
+- Refresh: Today did not update a dose from Upcoming to Due Now while the screen stayed open. Leaving the tab and coming back updated it.
+- Not exercised: the overdue banner, because a dose becomes overdue 60 minutes after its scheduled time, and editing a past Missed record in History, because there was no past missed record.
+
+**Lesson learned: TDD order**
+
+- Step 5: the TC-398 expectation was corrected after the implementation, to include logId on the recorded dose editTakenAt. The implementation was not changed, so this was not a clean red before green.
+- Step 7: TC-444, TC-445, and TC-446 failed before implementation because the temporary getHistory returned undefined, which threw a TypeError. That is weaker than an assertion mismatch.
+
+## checkin-history Step 8 - Branch summary
+
+- Built: Today list calculation, check-in service with the next interval alarm, Today screen, Undo snackbar and Log all as taken, dose action bottom sheet, reminder tap navigation and Today banner placement, and the weekly and daily History screen.
+- Tests: 47 suites, 452 tests, all passing with npm test.
+- Device issue still open: a reminder tap opens the app but does not switch to Today.
+- Next: fix the reminder tap and the pending Dose 2 layout before the pull request, unless those are deferred.
+
+## checkin-history Step 8 - Fixes after the device tests
+
+The follow-up fixed the reminder tap, the pending Dose 2 layout, and the Today refresh while the screen stays open. It also checked the overdue banner. The emulator date was still Wednesday, Dec 9, 2026 (America/New_York).
+
+### 1. Reminder tap did not open Today
+
+- Root cause: the tap was detected. A temporary log showed the request count go from 0 to 1 and router.dismissTo("/today") be called, but Medications stayed selected. dismissTo sends the POP_TO action. POP_TO is resolved down into the tab navigator, and the tab navigator only handles NAVIGATE, JUMP_TO, PUSH, and REPLACE, so the tab did not change. The deep link medicationreminder://today worked because linking uses NAVIGATE. The temporary log was removed afterwards.
+- Fix: planNotificationTodayNavigation now returns method "navigate", so the root layout calls router.navigate("/today").
+- TDD: TC-452 expected method "navigate" and failed with Received "dismissTo" before the change. After the change, TC-416 to TC-420 and TC-452 passed (6 tests).
+- Device, after the fix:
+  - Medications open: tapping the posted dose-20:12 reminder (Step8Nav2) opened Today.
+  - Settings open on the root stack: tapping the posted dose-20:18 reminder (Step8Bg) closed Settings and showed Today.
+  - Background: with the app sent to the home screen, tapping the posted dose-20:23 reminder (Step8Cold2) brought the app forward on Today.
+  - Cold start: the app was swiped away from the recent apps list, and its process was gone afterwards. The dose-20:27 reminder (Step8Refresh) was posted at 8:27 PM while the app was closed, and the notification stayed posted. Tapping it started the app on Today.
+
+### 2. Pending Dose 2 layout
+
+- Problem: a pending interval dose shows a disabled Take button and "Pending - after dose 1" on the same row, which left too little width for the name, "Dose 2", and the form.
+- Fix: splitDoseCardStatus in src/ui/doseCardLayout.js puts the status text of a pending dose (take-disabled) under the form detail, inside the card body. Upcoming, Skipped, and Missed keep their status on the right side.
+- TDD: the test file was written against a stub that kept the old layout. TC-453 failed on an assertion mismatch (expected inCopy "Pending - after dose 1", received onSide). After the change, TC-453 to TC-455 passed.
+- Device: Step8Interval dose 1 was cleared with Clear record so Dose 2 became pending. The card showed "Step8Interval Dose 2" on one line, "Tablet", and "Pending - after dose 1" below it, with the disabled Take button on the right. Dose 1 was then logged again with Take at 8:14 PM, so its taken time is now 8:14 PM instead of 7:31 PM.
+
+### 3. Today did not update while the screen stayed open
+
+- Problem: Today loaded its list only in useFocusEffect, when the tab gained focus. While the user stayed on Today, time passed but the list was not read again. An Upcoming dose did not change to Due Now at its time, and a Due Now dose did not change to Overdue 60 minutes later. The states come from the current time in buildTodayView, so they changed only after leaving the tab and coming back.
+- Solution logic: createTodayAutoRefresh in src/ui/todayAutoRefresh.js reloads the list every 30 seconds while Today is focused and the app is in the foreground. Each reload calls checkInService.getToday(), which builds the view with the current time, so Upcoming, Due Now, Overdue, the overdue banner, and the new day after midnight appear without leaving the tab. When the app returns to the foreground while Today is focused, the list reloads right away. The timer stops when Today loses focus, when the app goes to the background, and when the screen unmounts. A failed reload is only logged.
+- Midnight: the deferred "reconcile when the app stays open past midnight" is partly covered. The 30-second reload shows the new day on Today within 30 seconds after midnight. Missed records for the day that ended are written by reconcile, and History already reconciles when it loads, so History shows them. Today itself does not run reconcile.
+- TDD: the tests were written against a stub that did nothing. TC-456, TC-458, and TC-459 failed with "Expected number of calls: 1, Received number of calls: 0". TC-457 checks that nothing reloads while Today is not focused, so it passed against the stub. After the implementation, TC-456 to TC-459 passed. One implementation slip: the first version called reload inside Promise.resolve().then(...), so the reload ran a microtask later and the three tests still failed. Calling reload directly fixed it.
+- Device: Today stayed open and untouched from about 8:27 PM to 8:38 PM. At 8:38 PM, without leaving the tab, the status pill had changed to Overdue, the banner "1 dose overdue - Tap to log" was shown, and Step8Tap (7:38 PM) had the Overdue chip. The Upcoming to Due Now change itself was not watched on the device; it uses the same reload.
+
+### 4. Checks
+
+- Overdue banner: verified, see item 3.
+- Editing a past Missed record in History: not verified. It needs a day that has ended, and the emulator was still on Dec 9 in the evening. The emulator clock cannot be changed (Operation not permitted).
+
+### Tests
+
+- npm test: 49 suites, 460 tests, all passing.
+
+### Test data added on the emulator
+
+- Step8Nav (8:06 PM), Step8Nav2 (8:12 PM), Step8Bg (8:18 PM), Step8Cold2 (8:23 PM), and Step8Refresh (8:27 PM) were added for the reminder tap and refresh checks. No medication was deleted.
+
+### 5. Past Missed record in History could not be edited
+
+- Problem: in History, the seeded past record "7:25 PM - Step8Fixed" on Tuesday, Dec 8 (Missed) opened the dose sheet, but Taken and Skipped were disabled and Save was disabled, so the record could never be changed.
+- Cause: the shared dose sheet in src/ui/DoseSheetModal.js used one lock, locked = busy || !draft.canSave, for Taken, Skipped, the intake time, the note, and Save. A past Missed record starts with no status chosen and canSave false, because Save must wait until Taken or Skipped is chosen (TC-435). The sheet read that waiting state as locked, so the user could not choose a status. The draft rules themselves already allowed the choice (TC-436).
+- Fix logic: getDoseSheetLocks in src/ui/doseActionSheet.js separates the two locks. editDisabled is true only while a save is running or when the dose is blocked, which is a pending interval dose that shows blockedMessage "Previous dose is not logged yet". saveDisabled is true when editing is disabled or when the draft has canSave false. The modal uses editDisabled for Taken, Skipped, the intake time, and the note, and saveDisabled for Save. So a past Missed record opens with Taken and Skipped enabled and Save disabled, and Save turns on after a choice. A pending interval dose still opens with its choices, note, and Save disabled, as before.
+- TDD: getDoseSheetLocks was first added as a stub with the old rule (locked when !canSave). TC-460 failed on an assertion mismatch (expected editDisabled false, received true). TC-461 to TC-463 passed against the stub, because the old rule already matched them. After the change, TC-460 to TC-463 passed.
+- Device: after a reload, History, Tue 8, the Missed row opened the sheet with Taken and Skipped enabled and Save disabled. Tapping Taken selected it, showed Actual intake time 7:25 PM, and enabled Save. After Save, the row showed "Taken at 7:25 PM" and Taken, and Tue 8 changed to "all doses taken". dose_logs row seed-past-missed-0001 changed from missed to taken, with taken_at 2026-12-09T00:25:00.000Z (7:25 PM on Dec 8, America/New_York). The app cannot set a past record back to Missed, so it stays Taken.
+- Pending interval dose on Today: not checked on the device, because no pending dose existed. Step8Interval dose 1 was logged, so Dose 2 was "Upcoming - 9:14 PM". TC-462 covers the pending lock.
+- Tests: npm test, 50 suites, 464 tests, all passing.
