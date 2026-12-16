@@ -509,4 +509,46 @@ describe("checkInService", () => {
     // 9:00 PM + 4 h = 1:00 AM next day: dropped.
     expect(ids(notifications)).toEqual(["dose-20:00"]);
   });
+
+
+  test("TC-364: getToday with no medications returns the empty view and hasMedications false", async () => {
+    const today = await buildService().getToday();
+
+    expect(today.hasMedications).toBe(false);
+    expect(today.view).toEqual({ dateKey: DAY, status: "empty", groups: [] });
+  });
+
+  test("TC-365: getToday returns today's active schedules grouped by time, with the day status for now", async () => {
+    await addFixed("m-1", "Lisinopril", ["08:00"], { dosage: "10 mg" });
+    await addFixed("m-2", "Vitamin D", ["20:00"]);
+    now = at("08:10");
+
+    const today = await buildService().getToday();
+
+    expect(today.hasMedications).toBe(true);
+    expect(today.view.status).toBe("due-now");
+    expect(today.view.groups.map((group) => group.time)).toEqual(["08:00", "20:00"]);
+    expect(today.view.groups[0].items[0]).toMatchObject({ name: "Lisinopril", state: "due-now" });
+  });
+
+  test("TC-366: getToday shows a dose as taken after Take", async () => {
+    const [scheduleId] = await addFixed("m-1", "Lisinopril", ["08:00"]);
+    const service = buildService();
+    await service.take({ medicationId: "m-1", scheduleId });
+
+    const today = await service.getToday();
+
+    expect(today.view.status).toBe("all-done");
+    expect(today.view.groups[0].items[0].state).toBe("taken");
+  });
+
+  test("TC-367: a paused medication still counts as a medication, but its doses are not on Today", async () => {
+    await addFixed("m-1", "Lisinopril", ["08:00"]);
+    raw.prepare("UPDATE medications SET is_active = 0 WHERE id = 'm-1'").run();
+
+    const today = await buildService().getToday();
+
+    expect(today.hasMedications).toBe(true);
+    expect(today.view.groups).toEqual([]);
+  });
 });

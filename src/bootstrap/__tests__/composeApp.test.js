@@ -78,4 +78,25 @@ describe("app wiring", () => {
     expect(count("medications")).toBe(1);
     expect([...notifications.store.keys()]).toEqual(["dose-08:00"]);
   });
+
+
+  test("TC-368: the wired check-in service reads Today from the same database the medication service writes", async () => {
+    const opened = openTestDatabase();
+    raw = opened.raw;
+    wire(createExpoAdapter(createExpoLikeDb(raw)));
+    await services.medicationService.createMedication({ name: "Aspirin" }, ["08:00"]);
+
+    expect(services.checkInService).toBeDefined();
+    const before = await services.checkInService.getToday();
+    expect(before.hasMedications).toBe(true);
+    expect(before.view.dateKey).toBe("2026-12-02");
+    const slot = before.view.groups[0].items[0];
+    expect(slot).toMatchObject({ name: "Aspirin", state: "upcoming" });
+
+    await services.checkInService.take({ medicationId: slot.medicationId, scheduleId: slot.scheduleId });
+
+    const after = await services.checkInService.getToday();
+    expect(after.view.status).toBe("all-done");
+    expect(count("dose_logs")).toBe(1);
+  });
 });

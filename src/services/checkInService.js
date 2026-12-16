@@ -1,4 +1,5 @@
 import { buildSlotsForDate } from "../domain/reconcile";
+import { buildTodayView } from "../domain/todayView";
 import { toZonedDateKey } from "../domain/zonedTime";
 
 function fail(message) {
@@ -186,6 +187,25 @@ export function createCheckInService({
   }
 
   return {
+    /**
+     * Data for the Today screen: the buildTodayView result for today (active
+     * schedules plus today's dose logs) and whether any medication exists
+     * (not deleted, paused included), so the screen can tell the empty
+     * "no medications" state from a day with no doses.
+     * @returns {Promise<{ view: ReturnType<typeof buildTodayView>, hasMedications: boolean }>}
+     */
+    async getToday() {
+      const nowMs = Date.parse(clock());
+      const dateKey = toZonedDateKey(nowMs, timeZone);
+      const entries = await schedules.listActiveView();
+      const logs = await doseLogs.listByDate(dateKey);
+      const live = await medications.listActive();
+      return {
+        view: buildTodayView({ schedules: entries, logs, now: nowMs, timeZone }),
+        hasMedications: live.length > 0,
+      };
+    },
+
     /**
      * Take a dose of today: save a taken log with taken_at = now and the
      * medication name and dosage snapshots.
