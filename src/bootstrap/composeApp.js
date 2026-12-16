@@ -5,6 +5,7 @@ import { createSettingsRepository } from "../repositories/settingsRepository";
 import { createDoseReconciler } from "../services/doseReconciler";
 import { createMedicationService } from "../services/medicationService";
 import { createCheckInService } from "../services/checkInService";
+import { createHistoryService } from "../services/historyService";
 import { createScheduleService } from "../services/scheduleService";
 import { createReduceMotionSettings } from "../accessibility/reduceMotion";
 import { createFirstSavePermission } from "../notifications/firstSavePermission";
@@ -55,6 +56,12 @@ export function createAppServices({ db, notifications, platform, newId, timeZone
     ...timing,
     ...(onResyncError ? { onResyncError } : {}),
   });
+  const historyService = createHistoryService({
+    db,
+    doseLogs,
+    reconciler,
+    ...timing,
+  });
   const firstSavePermission = createFirstSavePermission({
     settings,
     permissions,
@@ -67,6 +74,7 @@ export function createAppServices({ db, notifications, platform, newId, timeZone
     permissions,
     medicationService,
     checkInService,
+    historyService,
     firstSavePermission,
     reduceMotion,
   };

@@ -34,6 +34,7 @@ export function useAppStartup() {
   const [openTodayRequest, setOpenTodayRequest] = useState(0);
   const [medicationService, setMedicationService] = useState(null);
   const [checkInService, setCheckInService] = useState(null);
+  const [historyService, setHistoryService] = useState(null);
   const [osReduceMotion, setOsReduceMotion] = useState(false);
   const [motionOverride, setMotionOverride] = useState(null);
   const runtimeRef = useRef(null);
@@ -86,6 +87,7 @@ export function useAppStartup() {
           permissions,
           medicationService: service,
           checkInService: checkIn,
+          historyService: history,
           firstSavePermission,
           reduceMotion: reduceMotionStore,
         } = createAppServices({
@@ -104,6 +106,7 @@ export function useAppStartup() {
         if (active) {
           setMedicationService(service);
           setCheckInService(checkIn);
+          setHistoryService(history);
         }
         const runtime = createAppRuntime({
           reconciler,
@@ -188,6 +191,8 @@ export function useAppStartup() {
     medicationService,
     // null until the database is open; Today waits for it before reading or taking.
     checkInService,
+    // null until the database is open; History waits for it before reading.
+    historyService,
     // Effective value for animations: the override if set, else the OS setting.
     reduceMotion: resolveReduceMotion({ os: osReduceMotion, override: motionOverride }),
     osReduceMotion,
