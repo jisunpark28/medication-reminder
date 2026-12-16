@@ -13,13 +13,21 @@ export const TODAY_HREF = "/today";
  *   requestId counts reminder taps (0 = none yet); handledRequestId is the last
  *   request that already navigated; navigationReady is true once the root
  *   navigator has state (a cold-start tap can arrive before that).
+ *   gateStatus is the onboarding gate ("loading", "needed", "done", "error").
+ *   While it is "loading" or "needed", a tap waits instead of opening Today,
+ *   so the first-launch notice cannot be skipped. The waiting tap opens Today
+ *   once the status becomes "done".
  * @returns {{ navigate: false } | { navigate: true, href: string, method: "navigate" }}
  */
 export function planNotificationTodayNavigation({
   requestId = 0,
   handledRequestId = 0,
   navigationReady = false,
+  gateStatus = "done",
 } = {}) {
+  if (gateStatus === "loading" || gateStatus === "needed") {
+    return { navigate: false };
+  }
   if (!navigationReady || requestId <= 0 || requestId === handledRequestId) {
     return { navigate: false };
   }

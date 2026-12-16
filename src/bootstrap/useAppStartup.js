@@ -15,6 +15,7 @@ import { getReminderBanner } from "../notifications/permissionBanner";
 import { attachAppStateRefresh } from "./appStateRefresh";
 import { createAppServices } from "./composeApp";
 import { createAppRuntime } from "./startup";
+import { onboardingGateStatus } from "../domain/onboardingGate";
 
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -35,12 +36,19 @@ export function useAppStartup() {
   const [medicationService, setMedicationService] = useState(null);
   const [checkInService, setCheckInService] = useState(null);
   const [historyService, setHistoryService] = useState(null);
+  const [onboardingService, setOnboardingService] = useState(null);
   const [osReduceMotion, setOsReduceMotion] = useState(false);
   const [motionOverride, setMotionOverride] = useState(null);
   const runtimeRef = useRef(null);
   const firstSaveRef = useRef(null);
   const reduceMotionRef = useRef(null);
   const osReduceMotionRef = useRef(false);
+  // Onboarding gate: the settings row is read once start-up has the services.
+  const [onboardingSettings, setOnboardingSettings] = useState({ loaded: false, row: null, error: false });
+  const [acceptedInSession, setAcceptedInSession] = useState(false);
+  // Set synchronously by markOnboardingAccepted, before Agree & Continue opens Today,
+  // so the gate never sees the old "needed" status after a successful save.
+  const acceptedInSessionRef = useRef(false);
 
   // Follow the OS "remove animations" setting, also while the app is open.
   useEffect(() => {
@@ -90,6 +98,7 @@ export function useAppStartup() {
           historyService: history,
           firstSavePermission,
           reduceMotion: reduceMotionStore,
+          onboardingService: onboarding,
         } = createAppServices({
           db: createExpoAdapter(db),
           notifications: Notifications,
@@ -103,10 +112,22 @@ export function useAppStartup() {
           (value) => active && setMotionOverride(value),
           (error) => console.warn("Reading the Reduce Motion override failed", error)
         );
+        try {
+          const row = await onboarding.readSettings();
+          if (active) {
+            setOnboardingSettings({ loaded: true, row, error: false });
+          }
+        } catch (error) {
+          console.warn("Reading the onboarding settings failed", error);
+          if (active) {
+            setOnboardingSettings({ loaded: false, row: null, error: true });
+          }
+        }
         if (active) {
           setMedicationService(service);
           setCheckInService(checkIn);
           setHistoryService(history);
+          setOnboardingService(onboarding);
         }
         const runtime = createAppRuntime({
           reconciler,
@@ -129,6 +150,7 @@ export function useAppStartup() {
         await runtime.start();
       } catch (err) {
         if (active) {
+          setOnboardingSettings({ loaded: false, row: null, error: true });
           setDbStatus(`DB error: ${err.message}`);
         }
       }
@@ -139,6 +161,12 @@ export function useAppStartup() {
       detachOpen();
       detachAppState();
     };
+  }, []);
+
+  // Called by the onboarding screen after the agreement was saved, before it opens Today.
+  const markOnboardingAccepted = useCallback(() => {
+    acceptedInSessionRef.current = true;
+    setAcceptedInSession(true);
   }, []);
 
   const onBannerAction = useCallback((action) => {
@@ -193,10 +221,20 @@ export function useAppStartup() {
     checkInService,
     // null until the database is open; History waits for it before reading.
     historyService,
+    // null until the database is open; onboarding waits for it before saving agreement.
+    onboardingService,
     // Effective value for animations: the override if set, else the OS setting.
     reduceMotion: resolveReduceMotion({ os: osReduceMotion, override: motionOverride }),
     osReduceMotion,
     reduceMotionOverridden: motionOverride !== null,
     setReduceMotion,
+    // "loading" | "needed" | "done" | "error": decides the first screen and notification taps.
+    onboardingGate: onboardingGateStatus({
+      settingsLoaded: onboardingSettings.loaded,
+      settings: onboardingSettings.row,
+      settingsError: onboardingSettings.error,
+      acceptedInSession: acceptedInSession || acceptedInSessionRef.current,
+    }),
+    markOnboardingAccepted,
   };
 }

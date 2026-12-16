@@ -16,7 +16,7 @@ import { planNotificationTodayNavigation } from "../notifications/notificationTo
 import { useStartup } from "./startupContext";
 
 export default function OpenTodayFromNotification() {
-  const { openTodayRequest } = useStartup();
+  const { openTodayRequest, onboardingGate } = useStartup();
   const router = useRouter();
   const rootState = useRootNavigationState();
   const handledRequest = useRef(0);
@@ -27,13 +27,16 @@ export default function OpenTodayFromNotification() {
       requestId: openTodayRequest,
       handledRequestId: handledRequest.current,
       navigationReady,
+      // Before agreement (or while settings load) the tap waits; it opens Today
+      // once onboarding is done.
+      gateStatus: onboardingGate,
     });
     if (!plan.navigate) {
       return;
     }
     handledRequest.current = openTodayRequest;
     router[plan.method](plan.href);
-  }, [openTodayRequest, navigationReady, router]);
+  }, [openTodayRequest, navigationReady, onboardingGate, router]);
 
   return null;
 }
