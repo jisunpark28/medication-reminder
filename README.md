@@ -4,7 +4,7 @@ An Android mobile medication adherence app for patients and family caregivers, f
 
 > Not a medical device; intended as a medication reminder aid and does not provide medical advice.
 
-**Status:** Phase 1 - Design & Architecture (Stage 3 text spec complete; notification design gated by Phase 2 spike) · **License:** [MIT](./LICENSE)
+**Status:** Phase 2 - Local-First MVP Build (check-in and History in review) · **License:** [MIT](./LICENSE)
 
 ## Overview
 
