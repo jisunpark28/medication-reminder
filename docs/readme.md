@@ -53,9 +53,15 @@ Built bottom-up: each layer is tested before the next one depends on it.
 
 ### Phase 3: Android MVP Launch (v1.0)
 
-- `eas.json` - EAS build and release profiles _(Planned)_
-- `docs/privacy-policy.md` - Finalized privacy policy for distribution _(Planned)_
-- `CHANGELOG.md` - v1.0 release notes _(Planned)_
+**`feat/phase3-onboarding`** _(Merged)_
+
+- `app/onboarding.js` - First-launch Safety and Privacy Notice, shown until Agree & Continue _(Completed)_
+
+**`chore/phase3-release`** _(In progress)_
+
+- `eas.json` - EAS build and release profiles _(Completed)_
+- `docs/privacy-policy.md` - Finalized privacy policy for distribution _(Completed)_
+- `CHANGELOG.md` - v1.0 release notes _(Completed)_
 
 ### Phase 4: Cloud & Caregiver Sync (v1.1)
 

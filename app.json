@@ -31,7 +31,9 @@
       "expo-sqlite",
       "expo-notifications",
       "expo-router",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-font",
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {

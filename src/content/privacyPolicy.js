@@ -5,7 +5,7 @@
  */
 export const PRIVACY_POLICY = {
   title: "Privacy Policy",
-  updated: "2026-12-09",
+  updated: "2026-12-16",
   intro:
     "medication-reminder (version 1.0) is a personal medication reminder app for Android. This policy explains what the app does with your information.",
   sections: [
@@ -13,8 +13,8 @@ export const PRIVACY_POLICY = {
       heading: "What the app stores",
       bullets: [
         "Your medications: name, form, dosage, instructions, prescriber, and reminder schedule.",
-        "Your dose history: when each dose was taken, skipped, or missed.",
-        "Your app settings, such as whether notifications were already requested.",
+        "Your dose history: when each dose was taken, skipped, or missed, and any note you add.",
+        "Your app settings, such as when you accepted the first-launch notice, whether notifications were already requested, and your Reduce Motion choice.",
       ],
     },
     {
