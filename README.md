@@ -6,6 +6,10 @@ An Android mobile medication adherence app for patients and family caregivers, f
 
 **Status:** Phase 3 - Android MVP Launch (v1.0) (In progress) · **License:** [MIT](./LICENSE)
 
+## Demo
+
+[Medication Reminder (Android MVP) - Demo](https://youtu.be/JCgyaX62Mto)
+
 ## Overview
 
 Patients on daily medications often miss or delay doses, while remote family caregivers lack a clear, consent-based way to verify adherence. **medication-reminder** addresses this gap with a zero-friction, offline-first Android app that starts without sign-up and optionally scales to real-time caregiver sharing.
@@ -63,3 +67,14 @@ cd medication-reminder
 npm install
 npx expo start --android
 ```
+
+## Tests
+
+Run the automated tests with Jest:
+
+```bash
+npm test
+```
+
+As of 2026-12-23, all 55 test suites and 500 tests pass.
+
