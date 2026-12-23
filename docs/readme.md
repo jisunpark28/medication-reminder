@@ -45,7 +45,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 - `app/` - Medications list, empty state, and add/edit form for fixed times and every-N-hours schedules, with soft delete _(Completed)_
 - `src/notifications/firstSavePermission.js` - Notification permission on the first save and the exact-alarm explainer _(Completed)_
 - `app/settings.js` - Permission status, reminders guide, local-only note, Reduce Motion, Safety & Privacy Notice, Privacy Policy, and version _(Completed)_
-- `docs/privacy-policy.md` - Draft privacy policy, matching the in-app Privacy Policy screen _(Completed)_
+- `docs/privacy-policy.md` - Privacy policy, matching the in-app Privacy Policy screen _(Completed)_
 
 **`feat/phase2-checkin-history`** _(Merged)_
 
@@ -57,7 +57,7 @@ Built bottom-up: each layer is tested before the next one depends on it.
 
 - `app/onboarding.js` - First-launch Safety and Privacy Notice, shown until Agree & Continue _(Completed)_
 
-**`chore/phase3-release`** _(In progress)_
+**`chore/phase3-release`** _(Merged)_
 
 - `eas.json` - EAS build and release profiles _(Completed)_
 - `docs/privacy-policy.md` - Finalized privacy policy for distribution _(Completed)_

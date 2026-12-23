@@ -149,10 +149,17 @@
 - `npm test`: 55 suites, 500 tests, all passing.
 - The second production build still contains the spoken sound, so another production build is needed.
 
+## release Step 5f - Third production build
+
+- Production build `20380c16-d016-430a-af6b-2c791b337b56` finished on 2026-12-16 at 10:31 PM ET. Version 1.0.0, versionCode 5. The artifact is `app-release.aab`.
+- The build log shows "20/20 checks passed. No issues detected!", "Welcome to Gradle 9.4.1!", and "BUILD SUCCESSFUL in 14m 39s". The app config read by the builder lists `"expo-notifications"` as a plain plugin with no `sounds` list, and the log does not mention `reminder_alarm.mp3`, so the spoken sound is not included.
+- EAS labeled the build with commit `473d694`, but the upload also included the local uncommitted revert to the Android default reminder sound. That revert was committed later as `4c86b66`.
+- The build was not submitted to Google Play.
+
 ## release Step 6 - Branch summary
 
-- Built: finalized privacy policy, v1.0 release notes, README progress, dependency updates, and two production Android App Bundles. A short reminder alarm was added on the `reminders-v2` channel, then reverted so reminders use the Android default sound on the `reminders` channel again.
+- Built: finalized privacy policy, v1.0 release notes, README progress, dependency updates, and three production Android App Bundles. A short reminder alarm was added on the `reminders-v2` channel, then reverted so reminders use the Android default sound on the `reminders` channel again.
 - Tests: `npm test`, 55 suites, 500 tests, all passing.
-- Not committed yet: the dependency updates, the tests for the default reminder sound, and these devlog notes.
+- Not committed yet: these devlog notes.
 - Later, outside this branch: notification checks on a real Android device, then the Google Play Console steps. The app is not published.
 

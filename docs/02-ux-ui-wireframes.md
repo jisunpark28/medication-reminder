@@ -3,7 +3,7 @@
 **Project:** medication-reminder  
 **Target Platform:** Android (Expo / React Native + SQLite - Local-First MVP v1.0)  
 **Design Tool:** [Figma - Medication Reminder Wireframes (v1.0)](https://www.figma.com/design/oJ373Yu9cr2wfTjhQWRjCd/Medication-Reminder-%E2%80%94-Wireframes--v1.0-?node-id=0-1) (390×844 mobile frames)  
-**Status:** Text spec updated (Phase 1 - Stage 2). The previews in docs/wireframes_v1.0/ are exported from the current Figma frames, including frame 15 (Medications - Add Form - Every N hours), and use 12-hour times (h:mm AM/PM). Separate permission flow screens were not added to Figma; the notification permission prompt is the Android system dialog shown on the first medication save.
+**Status:** Text spec updated (Phase 1 - Stage 2). The previews in docs/wireframes_v1.0/ are exported from the current Figma frames, including frame 15 (Medications - Add Form - Every N hours); the Add and Edit form previews (10 and 11) were re-exported on 2026-12-23 and show the Fixed times / Every N hours switch. All previews use 12-hour times (h:mm AM/PM). Separate permission flow screens were not added to Figma; the notification permission prompt is the Android system dialog shown on the first medication save.
 
 ---
 
